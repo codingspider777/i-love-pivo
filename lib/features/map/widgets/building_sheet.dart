@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,19 +15,6 @@ IconData categoryIcon(BuildingCategory c) => switch (c) {
       BuildingCategory.food => Icons.restaurant,
       BuildingCategory.service => Icons.place,
     };
-
-/// Пеший маршрут от текущего положения пользователя до здания:
-/// начальную точку подставляет само приложение карт.
-Uri routeUri(MapBuilding b) {
-  final dest = b.hasGeo
-      ? '${b.lat},${b.lng}'
-      : (b.address.isNotEmpty ? b.address : b.name);
-  final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-  return ios
-      ? Uri.https('maps.apple.com', '/', {'daddr': dest, 'dirflg': 'w'})
-      : Uri.https('www.google.com', '/maps/dir/',
-          {'api': '1', 'destination': dest, 'travelmode': 'walking'});
-}
 
 class BuildingSheet extends ConsumerWidget {
   const BuildingSheet({
@@ -121,38 +107,23 @@ class BuildingSheet extends ConsumerWidget {
                       ),
                     ),
                   ),
-                
                 _BlockFrame(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                              minimumSize: const Size(0, 48)),
-                          onPressed: () => _launch(context, routeUri(b)),
-                          icon: const Icon(Icons.directions_walk),
-                          label: const Text('Маршрут'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 48)),
-                          onPressed: () {
-                            final r = GoRouter.of(context);
-                            Navigator.pop(context);
-                            r.push(
-                                '/task/new?building=${Uri.encodeComponent(b.id)}');
-                          },
-                          icon: const Icon(Icons.add_task),
-                          label: const Text('Задача'),
-                        ),
-                      ),
-                    ],
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48)),
+                      onPressed: () {
+                        final r = GoRouter.of(context);
+                        Navigator.pop(context);
+                        r.push(
+                            '/task/new?building=${Uri.encodeComponent(b.id)}');
+                      },
+                      icon: const Icon(Icons.add_task),
+                      label: const Text('Создать задачу здесь'),
+                    ),
                   ),
                 ),
-
                 if (blocks.isEmpty)
                   Text(
                     'Описание пока не добавлено',
@@ -161,7 +132,6 @@ class BuildingSheet extends ConsumerWidget {
                   ),
                 for (final block in blocks)
                   _BlockFrame(child: _BlockView(block: block)),
-
                 if (tasks.isNotEmpty) ...[
                   _BlockFrame(
                     child: Text('Задачи здесь',

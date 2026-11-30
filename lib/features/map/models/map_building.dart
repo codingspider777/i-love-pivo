@@ -34,8 +34,6 @@ class MapBuilding {
     this.category = BuildingCategory.service,
     this.content = const [],
     this.polygon,
-    this.lat,
-    this.lng,
   });
 
   final String id;
@@ -49,10 +47,6 @@ class MapBuilding {
   final double height;
   final List<ContentBlock> content;
   final List<Offset>? polygon;
-  final double? lat;
-  final double? lng;
-
-  bool get hasGeo => lat != null && lng != null;
 
   Rect get rect => Rect.fromLTWH(x, y, width, height);
   Offset get center => rect.center;
@@ -78,8 +72,6 @@ class MapBuilding {
                   (p['y'] as num).toDouble(),
                 ))
             .toList(),
-        lat: (json['lat'] as num?)?.toDouble(),
-        lng: (json['lng'] as num?)?.toDouble(),
       );
 }
 
