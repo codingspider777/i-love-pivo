@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
 import 'package:salamanca/data/models/task.dart';
+import 'package:salamanca/features/map/models/map_building.dart';
 import 'package:salamanca/features/settings/providers/settings_providers.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/tasks/widgets/priority_chips.dart';
@@ -11,11 +12,18 @@ import 'package:salamanca/shared/widgets/custom_text_field.dart';
 
 /// Редактор задачи. Если [taskId] задан — редактирование, иначе создание.
 class TaskEditorScreen extends ConsumerStatefulWidget {
-  const TaskEditorScreen({super.key, this.taskId, this.initialDate, this.initialTitle});
+  const TaskEditorScreen({
+    super.key,
+    this.taskId,
+    this.initialDate,
+    this.initialTitle,
+    this.initialBuildingId,
+  });
 
   final String? taskId;
   final DateTime? initialDate;
   final String? initialTitle;
+  final String? initialBuildingId;
 
   @override
   ConsumerState<TaskEditorScreen> createState() => _TaskEditorScreenState();
@@ -33,6 +41,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   TimeOfDay? _time;
   TaskPriority _priority = TaskPriority.medium;
   int _categoryId = 1;
+  String? _buildingId;
   bool _formatted = false;
 
   bool get _isEditing => widget.taskId != null;
@@ -52,12 +61,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     _time = task?.time;
     _priority = task?.priority ?? TaskPriority.medium;
     _categoryId = task?.categoryId ?? 1;
+    _buildingId = task?.buildingId ?? widget.initialBuildingId;
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // локаль и TimeOfDay.format требуют context — в initState нельзя
     if (!_formatted) {
       _formatted = true;
       _syncDate();
@@ -105,6 +114,14 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     }
   }
 
+  Future<void> _pickBuilding() async {
+    final q = _buildingId == null
+        ? ''
+        : '&building=${Uri.encodeComponent(_buildingId!)}';
+    final id = await context.push<String>('/map?select=1$q');
+    if (id != null && mounted) setState(() => _buildingId = id);
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -122,6 +139,8 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         clearTime: _time == null,
         priority: _priority,
         categoryId: _categoryId,
+        buildingId: _buildingId,
+        clearBuilding: _buildingId == null,
       ));
     } else {
       await actions.add(Task(
@@ -132,6 +151,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         time: _time,
         priority: _priority,
         categoryId: _categoryId,
+        buildingId: _buildingId,
       ));
     }
     if (mounted) context.pop();
@@ -162,7 +182,6 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   }
 
   String? _validateDate(String? _) {
-    // Для новых задач нельзя выбирать прошедшую дату.
     if (!_isEditing && _date.isBefore(dateOnly(DateTime.now()))) {
       return 'Дата не может быть в прошлом';
     }
@@ -269,6 +288,39 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                         },
                       ),
                 validator: _validateTime,
+              ),
+              const SizedBox(height: 20),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 6),
+                child: Text('Место (необязательно)',
+                    style: theme.textTheme.labelMedium
+                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              ),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _pickBuilding,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.place_outlined),
+                    suffixIcon: _buildingId == null
+                        ? const Icon(Icons.chevron_right)
+                        : IconButton(
+                            tooltip: 'Убрать место',
+                            icon: const Icon(Icons.close),
+                            onPressed: () =>
+                                setState(() => _buildingId = null),
+                          ),
+                  ),
+                  child: Text(
+                    _buildingId == null
+                        ? 'Не выбрано'
+                        : (ref.watch(buildingByIdProvider(_buildingId!))?.name ??
+                            'Здание'),
+                    style: _buildingId == null
+                        ? TextStyle(color: theme.colorScheme.onSurfaceVariant)
+                        : null,
+                  ),
+                ),
               ),
               const SizedBox(height: 20),
               Padding(

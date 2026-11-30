@@ -53,3 +53,23 @@ List<Task> tasksOnDay(List<Task> tasks, DateTime day) {
 final tasksForDayProvider = Provider.family<List<Task>, DateTime>(
   (ref, day) => tasksOnDay(ref.watch(tasksProvider), day),
 );
+
+/// buildingId -> число невыполненных задач (для бейджей на карте).
+final buildingTaskCountsProvider = Provider<Map<String, int>>((ref) {
+  final counts = <String, int>{};
+  for (final t in ref.watch(tasksProvider)) {
+    final id = t.buildingId;
+    if (id == null || t.isDone) continue;
+    counts[id] = (counts[id] ?? 0) + 1;
+  }
+  return counts;
+});
+
+/// Невыполненные задачи здания, по дате.
+final tasksForBuildingProvider = Provider.family<List<Task>, String>((ref, id) {
+  return ref
+      .watch(tasksProvider)
+      .where((t) => t.buildingId == id && !t.isDone)
+      .toList()
+    ..sort((a, b) => a.dueTime.compareTo(b.dueTime));
+});

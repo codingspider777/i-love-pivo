@@ -82,6 +82,7 @@ class Task {
     TaskPriority? priority,
     bool? isDone,
     String? buildingId,
+    bool clearBuilding = false,
     int? categoryId,
   }) {
     return Task(
@@ -92,7 +93,7 @@ class Task {
       time: clearTime ? null : (time ?? this.time),
       priority: priority ?? this.priority,
       isDone: isDone ?? this.isDone,
-      buildingId: buildingId ?? this.buildingId,
+      buildingId: clearBuilding ? null : (buildingId ?? this.buildingId),
       categoryId: categoryId ?? this.categoryId,
     );
   }

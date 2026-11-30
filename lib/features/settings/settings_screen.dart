@@ -1,5 +1,3 @@
-import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/features/settings/category_settings_section.dart';
@@ -8,6 +6,7 @@ import 'package:salamanca/main.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
@@ -51,30 +50,6 @@ class SettingsScreen extends ConsumerWidget {
               },
             ),
             const Divider(),
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
-              ListTile(
-                leading: const Icon(Icons.location_on_outlined),
-                title: const Text('Доступ к геопозиции'),
-                subtitle: const Text('Только при использовании приложения'),
-                onTap: () async {
-                  String message;
-                  try {
-                    final status = await const MethodChannel('daydock/location')
-                        .invokeMethod<String>('requestPermission');
-                    message = status == 'authorized'
-                        ? 'Доступ разрешён'
-                        : status == 'disabled'
-                        ? 'Службы геолокации выключены на iPhone'
-                        : 'Разрешение можно изменить в настройках iPhone → DayDock';
-                  } on PlatformException {
-                    message = 'Не удалось запросить доступ к геопозиции';
-                  }
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text(message)));
-                  }
-                },
-              ),
             const ListTile(
               title: Text('Напоминания о задачах'),
               subtitle: Text(
@@ -107,15 +82,15 @@ class SettingsScreen extends ConsumerWidget {
                 items: [0, 5, 15, 30, 60]
                     .map(
                       (v) => DropdownMenuItem(
-                    value: v,
-                    child: Text(v == 0 ? 'В момент задачи' : 'За $v мин'),
-                  ),
-                )
+                        value: v,
+                        child: Text(v == 0 ? 'В момент задачи' : 'За $v мин'),
+                      ),
+                    )
                     .toList(),
                 onChanged: settings.notifications
                     ? (v) {
-                  if (v != null) settings.update(minutes: v);
-                }
+                        if (v != null) settings.update(minutes: v);
+                      }
                     : null,
               ),
             ),
