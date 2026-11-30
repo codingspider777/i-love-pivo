@@ -1,7 +1,12 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:salamanca/core/utils/date_utils.dart';
 import 'package:salamanca/features/map/models/building_content.dart';
 import 'package:salamanca/features/map/models/map_building.dart';
+import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 IconData categoryIcon(BuildingCategory c) => switch (c) {
@@ -12,7 +17,20 @@ IconData categoryIcon(BuildingCategory c) => switch (c) {
       BuildingCategory.service => Icons.place,
     };
 
-class BuildingSheet extends StatelessWidget {
+/// Пеший маршрут от текущего положения пользователя до здания:
+/// начальную точку подставляет само приложение карт.
+Uri routeUri(MapBuilding b) {
+  final dest = b.hasGeo
+      ? '${b.lat},${b.lng}'
+      : (b.address.isNotEmpty ? b.address : b.name);
+  final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  return ios
+      ? Uri.https('maps.apple.com', '/', {'daddr': dest, 'dirflg': 'w'})
+      : Uri.https('www.google.com', '/maps/dir/',
+          {'api': '1', 'destination': dest, 'travelmode': 'walking'});
+}
+
+class BuildingSheet extends ConsumerWidget {
   const BuildingSheet({
     super.key,
     required this.building,
@@ -25,10 +43,12 @@ class BuildingSheet extends StatelessWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final b = building;
+    final tasks = ref.watch(tasksForBuildingProvider(building.id));
+    final locale = Localizations.localeOf(context).toString();
 
     final blocks = <ContentBlock>[
       if (b.description.isNotEmpty) TextBlock(b.description),
@@ -101,6 +121,38 @@ class BuildingSheet extends StatelessWidget {
                       ),
                     ),
                   ),
+                
+                _BlockFrame(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48)),
+                          onPressed: () => _launch(context, routeUri(b)),
+                          icon: const Icon(Icons.directions_walk),
+                          label: const Text('Маршрут'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 48)),
+                          onPressed: () {
+                            final r = GoRouter.of(context);
+                            Navigator.pop(context);
+                            r.push(
+                                '/task/new?building=${Uri.encodeComponent(b.id)}');
+                          },
+                          icon: const Icon(Icons.add_task),
+                          label: const Text('Задача'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
                 if (blocks.isEmpty)
                   Text(
                     'Описание пока не добавлено',
@@ -109,6 +161,31 @@ class BuildingSheet extends StatelessWidget {
                   ),
                 for (final block in blocks)
                   _BlockFrame(child: _BlockView(block: block)),
+
+                if (tasks.isNotEmpty) ...[
+                  _BlockFrame(
+                    child: Text('Задачи здесь',
+                        style: theme.textTheme.titleMedium),
+                  ),
+                  for (final t in tasks)
+                    _BlockFrame(
+                      child: Card(
+                        child: ListTile(
+                          leading: const Icon(Icons.radio_button_unchecked),
+                          title: Text(t.title),
+                          subtitle: Text([
+                            formatLongDate(t.date, locale),
+                            if (t.time != null) t.time!.format(context),
+                          ].join(' · ')),
+                          onTap: () {
+                            final r = GoRouter.of(context);
+                            Navigator.pop(context);
+                            r.push('/task/${t.id}');
+                          },
+                        ),
+                      ),
+                    ),
+                ],
                 SizedBox(height: 16 + MediaQuery.of(context).padding.bottom),
               ],
             ),

@@ -63,6 +63,7 @@ GoRouter createAppRouter({List<RouteBase> extraRoutes = const []}) {
           TaskEditorScreen(
             initialDate: dateFromParam(state.uri.queryParameters['date']),
             initialTitle: state.uri.queryParameters['title'],
+            initialBuildingId: state.uri.queryParameters['building'],
           ),
         ),
       ),
@@ -75,7 +76,10 @@ GoRouter createAppRouter({List<RouteBase> extraRoutes = const []}) {
         path: '/map',
         pageBuilder: (context, state) => _page(
           state,
-          MapScreen(focusBuildingId: state.uri.queryParameters['building']),
+          MapScreen(
+            focusBuildingId: state.uri.queryParameters['building'],
+            selectionMode: state.uri.queryParameters['select'] == '1',
+          ),
         ),
       ),
       GoRoute(

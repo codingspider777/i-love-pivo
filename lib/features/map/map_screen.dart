@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_drawing/path_drawing.dart';
 import 'package:xml/xml.dart';
 import 'package:salamanca/features/map/models/map_building.dart';
+import 'package:salamanca/features/map/widgets/building_search.dart';
 import 'package:salamanca/features/map/widgets/building_sheet.dart'; // даёт categoryIcon
+import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/shared/widgets/app_choice_chip.dart';
 
 const double kMapSize = 1500;
@@ -212,9 +215,14 @@ Map<String, _Lifted> _matchBuildings(
 // ---------------------------------------------------------------------------
 
 class MapScreen extends ConsumerStatefulWidget {
-  const MapScreen({super.key, this.focusBuildingId});
+  const MapScreen({
+    super.key,
+    this.focusBuildingId,
+    this.selectionMode = false,
+  });
 
   final String? focusBuildingId;
+  final bool selectionMode;
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -330,23 +338,17 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _anim.forward(from: 0);
   }
 
-  // Динамический расчёт масштаба в зависимости от размера здания
   void _focusBuilding(MapBuilding b, {bool animate = true}) {
     final rect = _matched[b.id]?.roof.getBounds() ?? b.rect;
     final visibleHeight = _viewport.height - kTopInset;
 
-    // Желаемые размеры здания на экране: 60% ширины экрана и 35% видимой высоты
     final maxW = _viewport.width * 0.6;
     final maxH = visibleHeight * 0.35;
 
-    // Считаем, какой масштаб нужен, чтобы здание вписалось в эти рамки
     final scaleX = maxW / (rect.width == 0 ? 1 : rect.width);
     final scaleY = maxH / (rect.height == 0 ? 1 : rect.height);
 
-    // Берем меньший из двух (чтобы длинное здание не вылезло за экран)
     final dynamicScale = math.min(scaleX, scaleY);
-
-    // Ограничиваем итоговый зум: не слишком близко (1.8), не слишком далеко (4.0)
     final s = dynamicScale.clamp(1.8, 4.0).toDouble();
 
     final target = _focusMatrix(_anchor(b), s);
@@ -355,6 +357,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
     } else {
       _controller.value = target;
     }
+  }
+
+  Future<void> _search(List<MapBuilding> all) async {
+    final b = await showSearch<MapBuilding?>(
+      context: context,
+      delegate: BuildingSearchDelegate(all),
+    );
+    if (b == null || !mounted) return;
+    if (_filters.isNotEmpty && !_filters.contains(b.category)) {
+      setState(_filters.clear); // иначе маркер здания был бы скрыт
+    }
+    _onBuildingTap(b);
   }
 
   void _onScaleStart(ScaleStartDetails d) {
@@ -430,7 +444,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
       final lifted = _matched[b.id];
       if (lifted != null) {
-        // Объём здания целиком: основание + крыша + стены между ними.
         isHit = lifted.hit.contains(scenePoint);
         center = lifted.anchor;
       } else {
@@ -481,6 +494,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     setState(() => _selectedId = b.id);
     _focusBuilding(b);
 
+    // Режим выбора места: шторку не показываем, подтверждение — снизу.
+    if (widget.selectionMode) return;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -513,9 +529,29 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     _shapes = ref.watch(buildingShapesProvider).value ?? const {};
     final svgBuildings = ref.watch(svgBuildingsProvider).value ?? const [];
+    
+    final taskCounts = ref.watch(buildingTaskCountsProvider);
+    final selected = _selectedId == null ? null : ref.watch(buildingByIdProvider(_selectedId!));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Карта кампуса')),
+      appBar: AppBar(
+        title: Text(widget.selectionMode ? 'Выберите место' : 'Карта кампуса'),
+        actions: [
+          IconButton(
+            tooltip: 'Поиск',
+            icon: const Icon(Icons.search),
+            onPressed: buildingsAsync.value == null
+                ? null
+                : () => _search(buildingsAsync.value!),
+          ),
+        ],
+      ),
+      bottomNavigationBar: widget.selectionMode
+          ? _SelectBar(
+              building: selected,
+              onConfirm: () => context.pop(selected!.id),
+            )
+          : null,
       body: buildingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Не удалось загрузить карту: $e')),
@@ -652,6 +688,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 currentScale: currentScale,
                                 isDarkMode: isDarkMode,
                                 scheme: scheme,
+                                taskCount: taskCounts[b.id] ?? 0,
                               ),
                           ],
                         );
@@ -693,6 +730,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     required double currentScale,
     required bool isDarkMode,
     required ColorScheme scheme,
+    required int taskCount,
   }) {
     final screenPos = MatrixUtils.transformPoint(matrix, _anchor(b));
 
@@ -740,6 +778,30 @@ class _MapScreenState extends ConsumerState<MapScreen>
             ),
           ),
         ),
+        if (taskCount > 0)
+          Positioned(
+            left: screenPos.dx + 2,
+            top: screenPos.dy - 18,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.secondary,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: scheme.surface, width: 1.5),
+              ),
+              child: Text(
+                taskCount > 99 ? '99+' : '$taskCount',
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSecondary,
+                ),
+              ),
+            ),
+          ),
         if (showLabel)
           Positioned(
             left: screenPos.dx - 65,
@@ -814,6 +876,46 @@ class _CategoryFilterBar extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _SelectBar extends StatelessWidget {
+  const _SelectBar({required this.building, required this.onConfirm});
+  final MapBuilding? building;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      elevation: 8,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  building?.name ?? 'Нажмите на здание на карте',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // minimumSize переопределён: в теме у FilledButton ширина
+              // бесконечная, внутри Row это ломает layout.
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+                onPressed: building == null ? null : onConfirm,
+                child: const Text('Выбрать'),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

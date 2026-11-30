@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:salamanca/features/map/models/map_building.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
 
 class TaskDetailsScreen extends ConsumerWidget {
   const TaskDetailsScreen({super.key, required this.taskId});
   final String taskId;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stream = ref.watch(tasksStreamProvider);
     final task = stream.value
         ?.where((t) => t.id.toString() == taskId)
         .firstOrNull;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Задача'),
@@ -59,7 +62,15 @@ class TaskDetailsScreen extends ConsumerWidget {
                   onChanged: (_) =>
                       ref.read(tasksActionsProvider).toggleDone(task),
                 ),
-                if (task.buildingId != null)
+                if (task.buildingId != null) ...[
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.place_outlined),
+                    title: Text(
+                      ref.watch(buildingByIdProvider(task.buildingId!))?.name ??
+                          'Здание',
+                    ),
+                  ),
                   OutlinedButton.icon(
                     icon: const Icon(Icons.map_outlined),
                     label: const Text('Показать корпус на карте'),
@@ -67,6 +78,7 @@ class TaskDetailsScreen extends ConsumerWidget {
                       '/map?building=${Uri.encodeComponent(task.buildingId!)}',
                     ),
                   ),
+                ],
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: () => context.push('/task/$taskId/edit'),
