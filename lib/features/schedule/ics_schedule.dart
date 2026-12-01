@@ -129,7 +129,9 @@ DateTime? _parseDate(String value, {String? header}) {
   final [year, month, day, hour, minute, second] = parts;
   final utc = DateTime.utc(year, month, day, hour, minute, second);
   if (utc.year != year || utc.month != month || utc.day != day ||
-      utc.hour != hour || utc.minute != minute || utc.second != second) return null;
+      utc.hour != hour || utc.minute != minute || utc.second != second) {
+    return null;
+  }
   if (match[7] != null) return utc.toLocal();
   final zone = RegExp(r'(?:^|;)TZID="?([^";]+)"?', caseSensitive: false)
       .firstMatch(header ?? '')?[1];
