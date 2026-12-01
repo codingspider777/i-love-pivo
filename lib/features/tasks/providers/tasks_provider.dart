@@ -1,8 +1,10 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
 import 'package:salamanca/data/models/task.dart';
 import 'package:salamanca/data/providers.dart';
 import 'package:salamanca/data/repositories/task_repository.dart';
+import 'package:salamanca/features/settings/settings.dart';
 
 /// Реактивный поток задач из Drift.
 final tasksStreamProvider = StreamProvider<List<Task>>((ref) {
@@ -17,11 +19,18 @@ final tasksProvider = Provider<List<Task>>(
   (ref) => ref.watch(tasksStreamProvider).value ?? const [],
 );
 
+final calendarTasksProvider = Provider<List<Task>>((ref) {
+  final hidden = ref.watch(hiddenCalendarsProvider).value ?? const <int>{};
+  return ref.watch(tasksProvider).where((task) => !hidden.contains(task.categoryId)).toList();
+});
+
 class TasksActions {
   TasksActions(this._repo);
   final TaskRepository _repo;
 
   Future<void> add(Task t) => _repo.addTask(t.toCompanion());
+  Future<void> restore(Task t) =>
+      _repo.addTask(t.toCompanion().copyWith(id: Value(t.id)));
   Future<void> update(Task t) => _repo.updateTaskById(t.id, t.toCompanion());
   Future<void> remove(int id) => _repo.deleteTask(id);
   Future<void> toggleDone(Task t) => _repo.setCompleted(t.id, !t.isDone);
@@ -51,7 +60,7 @@ List<Task> tasksOnDay(List<Task> tasks, DateTime day) {
 
 /// Передавать день в виде dateOnly(...).
 final tasksForDayProvider = Provider.family<List<Task>, DateTime>(
-  (ref, day) => tasksOnDay(ref.watch(tasksProvider), day),
+  (ref, day) => tasksOnDay(ref.watch(calendarTasksProvider), day),
 );
 
 /// buildingId -> число невыполненных задач (для бейджей на карте).

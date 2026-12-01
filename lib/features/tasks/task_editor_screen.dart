@@ -7,6 +7,7 @@ import 'package:salamanca/features/map/models/map_building.dart';
 import 'package:salamanca/features/settings/providers/settings_providers.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/tasks/widgets/priority_chips.dart';
+import 'package:salamanca/features/tasks/task_attachments.dart';
 import 'package:salamanca/shared/widgets/app_choice_chip.dart';
 import 'package:salamanca/shared/widgets/custom_text_field.dart';
 
@@ -43,6 +44,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   int _categoryId = 1;
   String? _buildingId;
   bool _formatted = false;
+  bool _saving = false;
 
   bool get _isEditing => widget.taskId != null;
 
@@ -95,7 +97,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       firstDate: kFirstDay,
       lastDate: kLastDay,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       _date = dateOnly(picked);
       _syncDate();
       setState(() {});
@@ -107,7 +109,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       context: context,
       initialTime: _time ?? TimeOfDay.now(),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       _time = picked;
       _syncTime();
       setState(() {});
@@ -123,38 +125,48 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_saving || !_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
 
     final actions = ref.read(tasksActionsProvider);
     final title = _titleCtrl.text.trim();
     final description = _descCtrl.text.trim();
     final existing = _existing;
 
-    if (existing != null) {
-      await actions.update(existing.copyWith(
-        title: title,
-        description: description,
-        date: _date,
-        time: _time,
-        clearTime: _time == null,
-        priority: _priority,
-        categoryId: _categoryId,
-        buildingId: _buildingId,
-        clearBuilding: _buildingId == null,
-      ));
-    } else {
-      await actions.add(Task(
-        id: 0,
-        title: title,
-        description: description,
-        date: _date,
-        time: _time,
-        priority: _priority,
-        categoryId: _categoryId,
-        buildingId: _buildingId,
-      ));
+    try {
+      if (existing != null) {
+        await actions.update(existing.copyWith(
+          title: title,
+          description: description,
+          date: _date,
+          time: _time,
+          clearTime: _time == null,
+          priority: _priority,
+          categoryId: _categoryId,
+          buildingId: _buildingId,
+          clearBuilding: _buildingId == null,
+        ));
+      } else {
+        await actions.add(Task(
+          id: 0,
+          title: title,
+          description: description,
+          date: _date,
+          time: _time,
+          priority: _priority,
+          categoryId: _categoryId,
+          buildingId: _buildingId,
+        ));
+      }
+      if (mounted) context.pop();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Не удалось сохранить задачу')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (mounted) context.pop();
   }
 
   Future<void> _delete() async {
@@ -176,7 +188,9 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       ),
     );
     if (confirmed == true && mounted) {
-      await ref.read(tasksActionsProvider).remove(_existing!.id);
+      final taskId = _existing!.id;
+      await ref.read(tasksActionsProvider).remove(taskId);
+      await discardTaskAttachments(taskId);
       if (mounted) context.pop();
     }
   }
@@ -268,6 +282,21 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                 prefixIcon: const Icon(Icons.event),
                 validator: _validateDate,
               ),
+              if (!_isEditing)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final (label, days) in const [('Сегодня', 0), ('Завтра', 1)])
+                      ActionChip(
+                        label: Text(label),
+                        onPressed: () {
+                          final now = DateTime.now();
+                          setState(() => _date = DateTime(now.year, now.month, now.day + days));
+                          _syncDate();
+                        },
+                      ),
+                  ],
+                ),
               const SizedBox(height: 16),
               CustomTextField(
                 controller: _timeCtrl,
@@ -365,7 +394,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: FilledButton(
-            onPressed: _save,
+            onPressed: _saving ? null : _save,
             child: const Text('Сохранить'),
           ),
         ),

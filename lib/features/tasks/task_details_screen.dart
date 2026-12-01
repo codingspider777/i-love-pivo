@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:salamanca/features/map/models/map_building.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
+import 'package:salamanca/data/models/task.dart';
+import 'package:salamanca/features/tasks/statistics_screen.dart';
+import 'package:salamanca/features/tasks/task_attachments.dart';
 
 class TaskDetailsScreen extends ConsumerWidget {
   const TaskDetailsScreen({super.key, required this.taskId});
@@ -55,6 +60,8 @@ class TaskDetailsScreen extends ConsumerWidget {
                   leading: const Icon(Icons.flag_outlined),
                   title: Text('Приоритет: ${task.priority.label}'),
                 ),
+                if (!task.isDone) _TaskCountdown(task: task),
+                TaskAttachments(taskId: task.id),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Выполнено'),
@@ -86,6 +93,44 @@ class TaskDetailsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+class _TaskCountdown extends StatefulWidget {
+  const _TaskCountdown({required this.task});
+
+  final Task task;
+
+  @override
+  State<_TaskCountdown> createState() => _TaskCountdownState();
+}
+
+class _TaskCountdownState extends State<_TaskCountdown> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final left = taskDeadline(widget.task).difference(DateTime.now());
+    final minutes = (left.inSeconds / 60).ceil();
+    final label = left <= Duration.zero
+        ? 'Срок прошёл'
+        : 'Осталось: ${minutes ~/ 1440} д., ${minutes ~/ 60 % 24} ч., ${minutes % 60} мин.';
+    return ListTile(
+      leading: const Icon(Icons.timer_outlined),
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
     );
   }
 }

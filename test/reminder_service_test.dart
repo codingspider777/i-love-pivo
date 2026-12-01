@@ -38,4 +38,11 @@ void main() {
       60,
     );
   });
+  test('A changed or completed task is excluded from the old reminder window', () {
+    final original = task(1, 13);
+    final moved = original.copyWith(time: const TimeOfDay(hour: 16, minute: 0));
+    expect(reminderTasks([original], 45, now.add(const Duration(hours: 1))), isEmpty);
+    expect(reminderTasks([moved], 45, now.add(const Duration(hours: 1))), [moved]);
+    expect(reminderTasks([moved.copyWith(isDone: true)], 45, now), isEmpty);
+  });
 }

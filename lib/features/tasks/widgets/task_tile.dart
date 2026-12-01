@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/data/models/category.dart';
 import 'package:salamanca/data/models/task.dart';
 import 'package:salamanca/features/settings/providers/settings_providers.dart';
+import 'package:salamanca/shared/widgets/glass_panel.dart';
 
 /// [custom] — пользовательские цвета из настроек (могут быть пустыми).
 Color priorityColor(ColorScheme scheme, TaskPriority priority,
@@ -37,9 +38,13 @@ class TaskTile extends ConsumerWidget {
     final cat = categoryOf(ref.watch(categoriesProvider), task.categoryId);
     final custom = ref.watch(priorityColorsProvider);
 
-    return Card(
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+      child: GlassPanel(
+        radius: 16,
+        child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -120,6 +125,7 @@ class TaskTile extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
     );
   }
