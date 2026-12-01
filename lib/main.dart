@@ -7,6 +7,9 @@ import 'package:salamanca/core/theme/app_theme.dart';
 import 'package:salamanca/features/settings/settings.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/widget/widget_service.dart';
+import 'package:salamanca/shared/widgets/launch_fade.dart';
+import 'package:salamanca/shared/widgets/glass_panel.dart';
+import 'package:salamanca/features/settings/appearance_choice.dart';
 
 import 'core/services/notification_service.dart';
 
@@ -17,7 +20,11 @@ final notificationServiceProvider = Provider<NotificationService>(
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = AppSettings();
-  await settings.load();
+  try {
+    await settings.load();
+  } catch (error) {
+    debugPrint('Settings: $error');
+  }
   final service = NotificationService();
   // The planner remains usable if the OS notification service is unavailable.
   try {
@@ -25,20 +32,26 @@ Future<void> main() async {
   } catch (error) {
     debugPrint('Notifications: $error');
   }
-  await WidgetBackground.init(); // ночное обновление Android-виджета
+  try {
+    await WidgetBackground.init();
+  } catch (error) {
+    debugPrint('Home screen widget: $error');
+  }
   runApp(
     ProviderScope(
       overrides: [
         settingsProvider.overrideWithValue(settings),
         notificationServiceProvider.overrideWithValue(service),
       ],
-      child: const MyApp(),
+      child: const MyApp(showLaunchFade: true),
     ),
   );
 }
 
 class MyApp extends ConsumerStatefulWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.showLaunchFade = false});
+
+  final bool showLaunchFade;
   @override
   ConsumerState<MyApp> createState() => _MyAppState();
 }
@@ -98,6 +111,11 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
         darkTheme: AppTheme.dark,
         themeMode: _settings.theme,
         routerConfig: _router,
+        builder: (context, child) {
+          final content = GlassBackground(enabled: _settings.glass, child: child!);
+          if (!widget.showLaunchFade) return content;
+          return LaunchFade(child: AppearanceChoice(settings: _settings, child: content));
+        },
         locale: const Locale('ru'),
         supportedLocales: const [Locale('ru'), Locale('en')],
         localizationsDelegates: const [

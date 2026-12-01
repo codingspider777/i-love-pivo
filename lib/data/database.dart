@@ -56,7 +56,7 @@ class UserPrefs extends Table {
 }
 
 @DriftDatabase(
-  tables: [Tasks, Buildings, Events, UserPrefs], // не забыть добавить
+  tables: [Tasks, Buildings, Events, Categories, UserPrefs],
   daos: [TasksDao],
 )
 class AppDatabase extends _$AppDatabase {

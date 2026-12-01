@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,9 @@ class AppSettings extends ChangeNotifier {
   ThemeMode theme = ThemeMode.system;
   bool notifications = true;
   bool sound = true;
+  bool glass = false;
+  bool appearanceChosen = false;
+  Set<int> hiddenCalendars = {};
   int reminderMinutes = 15;
   File? _file;
   Future<void> _pending = Future.value();
@@ -27,6 +31,10 @@ class AppSettings extends ChangeNotifier {
       );
       notifications = data['notifications'] != false;
       sound = data['sound'] != false;
+      glass = data['glass'] == true;
+      appearanceChosen = data['appearanceChosen'] == true;
+      final hidden = data['hiddenCalendars'];
+      if (hidden is List) hiddenCalendars = hidden.whereType<int>().toSet();
       final minutes = data['minutes'];
       if ([0, 5, 15, 30, 60].contains(minutes)) {
         reminderMinutes = minutes as int;
@@ -41,17 +49,27 @@ class AppSettings extends ChangeNotifier {
     bool? enabled,
     bool? playSound,
     int? minutes,
+    bool? glassStyle,
+    Set<int>? hiddenCalendarIds,
   }) async {
     if (themeMode != null) theme = themeMode;
     if (enabled != null) notifications = enabled;
     if (playSound != null) sound = playSound;
     if (minutes != null) reminderMinutes = minutes;
+    if (glassStyle != null) {
+      glass = glassStyle;
+      appearanceChosen = true;
+    }
+    if (hiddenCalendarIds != null) hiddenCalendars = Set.of(hiddenCalendarIds);
     notifyListeners();
     final content = jsonEncode({
       'theme': theme.name,
       'notifications': notifications,
       'sound': sound,
       'minutes': reminderMinutes,
+      'glass': glass,
+      'appearanceChosen': appearanceChosen,
+      'hiddenCalendars': hiddenCalendars.toList(),
     });
     _pending = _pending.catchError((Object _) {}).then((_) async {
       if (_file != null) {
@@ -69,4 +87,19 @@ final settingsProvider = Provider<AppSettings>((ref) {
   final settings = AppSettings();
   ref.onDispose(settings.dispose);
   return settings;
+});
+
+final hiddenCalendarsProvider = StreamProvider<Set<int>>((ref) {
+  final settings = ref.watch(settingsProvider);
+  late final StreamController<Set<int>> controller;
+  void publish() => controller.add(Set.unmodifiable(settings.hiddenCalendars));
+  controller = StreamController<Set<int>>(
+    onListen: () {
+      settings.addListener(publish);
+      publish();
+    },
+    onCancel: () => settings.removeListener(publish),
+  );
+  ref.onDispose(controller.close);
+  return controller.stream;
 });
