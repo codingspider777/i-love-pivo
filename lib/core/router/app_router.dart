@@ -4,8 +4,12 @@ import 'package:salamanca/core/utils/date_utils.dart';
 import 'package:salamanca/features/calendar/day_screen.dart';
 import 'package:salamanca/features/calendar/month_screen.dart';
 import 'package:salamanca/features/calendar/week_screen.dart';
+import 'package:salamanca/features/calendar/year_screen.dart';
+import 'package:salamanca/features/tasks/tasks_screen.dart';
+import 'package:salamanca/features/tasks/statistics_screen.dart';
 import 'package:salamanca/features/map/map_screen.dart';
 import 'package:salamanca/features/settings/settings_screen.dart';
+import 'package:salamanca/features/schedule/schedule_import_screen.dart';
 import 'package:salamanca/features/tasks/task_details_screen.dart';
 import 'package:salamanca/features/tasks/task_editor_screen.dart';
 
@@ -37,7 +41,27 @@ GoRouter createAppRouter({List<RouteBase> extraRoutes = const []}) {
     routes: [
       GoRoute(
         path: '/',
-        pageBuilder: (context, state) => _page(state, const MonthScreen()),
+        pageBuilder: (context, state) => _page(state, MonthScreen(
+          initialDate: dateFromParam(state.uri.queryParameters['date']),
+        )),
+      ),
+      GoRoute(
+        path: '/year',
+        pageBuilder: (context, state) => _page(state, YearScreen(
+          date: dateFromParam(state.uri.queryParameters['date']) ?? dateOnly(DateTime.now()),
+        )),
+      ),
+      GoRoute(
+        path: '/tasks',
+        pageBuilder: (context, state) => _page(state, const TasksScreen()),
+      ),
+      GoRoute(
+        path: '/schedule/import',
+        pageBuilder: (context, state) => _page(state, const ScheduleImportScreen()),
+      ),
+      GoRoute(
+        path: '/statistics',
+        pageBuilder: (context, state) => _page(state, const StatisticsScreen()),
       ),
       GoRoute(
         path: '/week',
@@ -63,6 +87,7 @@ GoRouter createAppRouter({List<RouteBase> extraRoutes = const []}) {
           TaskEditorScreen(
             initialDate: dateFromParam(state.uri.queryParameters['date']),
             initialTitle: state.uri.queryParameters['title'],
+            initialBuildingId: state.uri.queryParameters['building'],
           ),
         ),
       ),
@@ -75,7 +100,10 @@ GoRouter createAppRouter({List<RouteBase> extraRoutes = const []}) {
         path: '/map',
         pageBuilder: (context, state) => _page(
           state,
-          MapScreen(focusBuildingId: state.uri.queryParameters['building']),
+          MapScreen(
+            focusBuildingId: state.uri.queryParameters['building'],
+            selectionMode: state.uri.queryParameters['select'] == '1',
+          ),
         ),
       ),
       GoRoute(

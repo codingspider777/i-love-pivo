@@ -6,12 +6,14 @@ import 'package:salamanca/data/models/task.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/tasks/quick_add/quick_add_sheet.dart';
 import 'package:salamanca/features/tasks/widgets/task_tile.dart';
+import 'package:salamanca/features/tasks/task_attachments.dart';
 import 'package:salamanca/shared/widgets/empty_state.dart';
 
 /// Список задач выбранного дня (из Drift) + пустое состояние.
 class DayTaskList extends ConsumerStatefulWidget {
-  const DayTaskList({super.key, required this.day});
+  const DayTaskList({super.key, required this.day, this.showTimeline = false});
   final DateTime day;
+  final bool showTimeline;
 
   @override
   ConsumerState<DayTaskList> createState() => _DayTaskListState();
@@ -26,17 +28,32 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
     setState(() => _removed.add(task.id));
     final actions = ref.read(tasksActionsProvider);
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Задача удалена'),
-          action: SnackBarAction(
-            label: 'Отменить',
-            onPressed: () => actions.add(task),
-          ),
+    var restore = false;
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final snackbar = messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Задача удалена'),
+        action: SnackBarAction(
+          label: 'Отменить',
+          onPressed: () async {
+            restore = true;
+            try {
+              await actions.restore(task);
+              if (mounted) setState(() => _removed.remove(task.id));
+            } catch (_) {
+              restore = false;
+              await discardTaskAttachments(task.id);
+              if (mounted) {
+                messenger.showSnackBar(const SnackBar(content: Text('Не удалось восстановить задачу')));
+              }
+            }
+          },
         ),
-      );
+      ),
+    );
+    snackbar.closed.then((_) async {
+      if (!restore) await discardTaskAttachments(task.id);
+    });
   }
 
   @override
@@ -46,7 +63,7 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
     final scheme = Theme.of(context).colorScheme;
     final actions = ref.read(tasksActionsProvider);
 
-    if (tasks.isEmpty) {
+    if (tasks.isEmpty && !widget.showTimeline) {
       return EmptyState(
         icon: Icons.event_available,
         title: 'На этот день задач нет',
@@ -58,12 +75,7 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      itemCount: tasks.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, index) {
-        final task = tasks[index];
+    Widget taskTile(Task task) {
         return Dismissible(
           key: ValueKey(task.id),
           direction: DismissDirection.horizontal,
@@ -114,7 +126,51 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
             onToggle: () => actions.toggleDone(task),
           ),
         );
-      },
+    }
+
+    if (widget.showTimeline) {
+      final slots = <int, List<Task>>{};
+      for (final task in tasks) {
+        (slots[task.time?.hour ?? -1] ??= []).add(task);
+      }
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        itemCount: 25,
+        itemBuilder: (context, index) {
+          final hour = index - 1;
+          final time = hour < 0 ? null : TimeOfDay(hour: hour, minute: 0);
+          final events = slots[hour] ?? const <Task>[];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ListTile(
+                  dense: true,
+                  title: Text(time?.format(context) ?? 'Весь день'),
+                  trailing: IconButton(
+                    tooltip: 'Добавить задачу',
+                    onPressed: () => QuickAddSheet.show(context, date: widget.day, time: time),
+                    icon: const Icon(Icons.add),
+                  ),
+                ),
+                for (final task in events)
+                  Padding(
+                    key: ValueKey(task.id),
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: taskTile(task),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      itemCount: tasks.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (context, index) => taskTile(tasks[index]),
     );
   }
 }

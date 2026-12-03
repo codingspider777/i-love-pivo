@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
+import 'package:salamanca/features/calendar/calendar_navigation.dart';
 import 'package:salamanca/data/models/category.dart';
 import 'package:salamanca/data/models/task.dart';
 import 'package:salamanca/features/settings/providers/settings_providers.dart';
@@ -126,7 +127,7 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final all = ref.watch(tasksProvider);
+    final all = ref.watch(calendarTasksProvider);
     final cats = ref.watch(categoriesProvider);
     final locale = Localizations.localeOf(context).toString();
     final days = [for (var i = 0; i < 7; i++) _addDays(_weekStart, i)];
@@ -137,6 +138,10 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(56),
+          child: CalendarNavigation(view: CalendarView.week, date: fabDate),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

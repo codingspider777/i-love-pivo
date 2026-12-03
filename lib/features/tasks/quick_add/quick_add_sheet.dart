@@ -42,6 +42,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   TaskPriority _priority = TaskPriority.medium;
   late int _catId = ref.read(categoriesProvider).first.id;
   String _title = '';
+  bool _saving = false;
 
   // Если пользователь поправил поле вручную — парсер его больше не трогает.
   bool _mDate = false, _mTime = false, _mPrio = false, _mCat = false;
@@ -72,11 +73,11 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
+      initialDate: _date.isBefore(kFirstDay) || _date.isAfter(kLastDay) ? null : _date,
       firstDate: kFirstDay,
       lastDate: kLastDay,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _date = dateOnly(picked);
         _mDate = true;
@@ -89,7 +90,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       context: context,
       initialTime: _time ?? TimeOfDay.now(),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _time = picked;
         _mTime = true;
@@ -98,22 +99,37 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   }
 
   Future<void> _save() async {
-    if (_title.isEmpty) return;
+    if (_title.isEmpty || _saving) return;
+    if (_date.isBefore(kFirstDay) || _date.isAfter(kLastDay)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Выберите дату в пределах календаря')),
+      );
+      return;
+    }
+    setState(() => _saving = true);
     final messenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-    final title = _title.length > 100 ? _title.substring(0, 100) : _title;
-    await ref.read(tasksActionsProvider).add(Task(
-          id: 0,
-          title: title,
-          date: _date,
-          time: _time,
-          priority: _priority,
-          categoryId: _catId,
-        ));
-    navigator.pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Задача добавлена')));
+    try {
+      final title = _title.length > 100 ? _title.substring(0, 100) : _title;
+      await ref.read(tasksActionsProvider).add(Task(
+            id: 0,
+            title: title,
+            date: _date,
+            time: _time,
+            priority: _priority,
+            categoryId: _catId,
+          ));
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Задача добавлена')));
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(const SnackBar(content: Text('Не удалось добавить задачу')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   String _dateLabel(String locale) {
@@ -154,7 +170,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 padding: const EdgeInsets.all(4),
                 child: IconButton.filled(
                   tooltip: 'Добавить',
-                  onPressed: _title.isEmpty ? null : _save,
+                  onPressed: _title.isEmpty || _saving ? null : _save,
                   icon: const Icon(Icons.arrow_upward_rounded),
                 ),
               ),

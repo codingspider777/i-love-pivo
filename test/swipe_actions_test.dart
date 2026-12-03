@@ -19,7 +19,7 @@ void main() {
         final actions = MockActions();
         when(() => actions.toggleDone(task)).thenAnswer((_) async {});
         when(() => actions.remove(7)).thenAnswer((_) async {});
-        when(() => actions.add(task)).thenAnswer((_) async {});
+        when(() => actions.restore(task)).thenAnswer((_) async {});
         await tester.pumpWidget(ProviderScope(
           overrides: [
             tasksStreamProvider.overrideWith((ref) => Stream.value([task])),
@@ -43,6 +43,6 @@ void main() {
         expect(find.text('Задача удалена'), findsOneWidget);
         await tester.tap(find.text('Отменить'));
         await tester.pumpAndSettle();
-        verify(() => actions.add(task)).called(1);
+        verify(() => actions.restore(task)).called(1);
       });
 }

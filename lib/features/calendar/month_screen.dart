@@ -9,18 +9,33 @@ import 'package:salamanca/features/settings/providers/settings_providers.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/tasks/quick_add/quick_add_sheet.dart';
 import 'package:salamanca/features/tasks/widgets/day_task_list.dart';
+import 'package:salamanca/features/tasks/widgets/task_tile.dart';
 import 'package:table_calendar/table_calendar.dart';
+import 'package:salamanca/features/calendar/calendar_navigation.dart';
+import 'package:salamanca/features/calendar/planner_menu.dart';
+import 'package:salamanca/shared/widgets/glass_panel.dart';
 
 class MonthScreen extends ConsumerStatefulWidget {
-  const MonthScreen({super.key});
+  const MonthScreen({super.key, this.initialDate});
+
+  final DateTime? initialDate;
 
   @override
   ConsumerState<MonthScreen> createState() => _MonthScreenState();
 }
 
 class _MonthScreenState extends ConsumerState<MonthScreen> {
-  DateTime _focusedDay = DateTime.now();
-  DateTime _selectedDay = dateOnly(DateTime.now());
+  late DateTime _focusedDay = widget.initialDate ?? DateTime.now();
+  late DateTime _selectedDay = dateOnly(_focusedDay);
+
+  @override
+  void didUpdateWidget(MonthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialDate != null && widget.initialDate != oldWidget.initialDate) {
+      _focusedDay = widget.initialDate!;
+      _selectedDay = _focusedDay;
+    }
+  }
 
   void _goToToday() => setState(() {
     _focusedDay = DateTime.now();
@@ -34,28 +49,18 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = ref.watch(tasksProvider);
+    final tasks = ref.watch(calendarTasksProvider);
     final cats = ref.watch(categoriesProvider);
+    final priorities = ref.watch(priorityColorsProvider);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final locale = Localizations.localeOf(context).toString();
 
     return Scaffold(
+      drawer: const PlannerMenu(),
       appBar: AppBar(
         title: const Text('Календарь'),
         actions: [
-          IconButton(
-            tooltip: 'Неделя',
-            icon: const Icon(Icons.view_week_outlined),
-            onPressed: () =>
-                context.push('/week?date=${dateToParam(_selectedDay)}'),
-          ),
-          IconButton(tooltip: 'Настройки', icon: const Icon(Icons.settings_outlined), onPressed: () => context.push('/settings')),
-          IconButton(
-            tooltip: 'Карта кампуса',
-            icon: const Icon(Icons.map_outlined),
-            onPressed: () => context.push('/map'),
-          ),
           IconButton(
             tooltip: 'Сегодня',
             icon: const Icon(Icons.today),
@@ -97,11 +102,14 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
           ),
         ),
       ),
-      body: Column(
+      body: LayoutBuilder(
+        builder: (context, constraints) => Column(
         children: [
+          CalendarNavigation(view: CalendarView.month, date: _selectedDay),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-            child: Card(
+            child: GlassPanel(
+              radius: 24,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                 child: TableCalendar<Task>(
@@ -113,14 +121,17 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                   availableCalendarFormats: const {
                     CalendarFormat.month: 'Месяц',
                   },
-                  rowHeight: 44,
+                  rowHeight: (constraints.maxHeight / 13).clamp(22.0, 46.0).toDouble(),
                   daysOfWeekHeight: 28,
                   selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
                   eventLoader: (day) => tasksOnDay(tasks, day),
-                  onDaySelected: (selected, focused) => setState(() {
-                    _selectedDay = dateOnly(selected);
-                    _focusedDay = focused;
-                  }),
+                  onDaySelected: (selected, focused) {
+                    setState(() {
+                      _selectedDay = dateOnly(selected);
+                      _focusedDay = focused;
+                    });
+                    context.push(CalendarView.day.location(_selectedDay));
+                  },
                   onPageChanged: (focused) => _focusedDay = focused,
                   calendarBuilders: CalendarBuilders<Task>(
                     // Маркеры окрашены в цвета категорий задач.
@@ -133,13 +144,14 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                           children: [
                             for (final e in events.take(3))
                               Container(
-                                width: 6,
-                                height: 6,
+                                width: 5.0 + e.priority.index * 2,
+                                height: 5,
                                 margin:
                                 const EdgeInsets.symmetric(horizontal: 1),
                                 decoration: BoxDecoration(
                                   color: categoryOf(cats, e.categoryId).color,
-                                  shape: BoxShape.circle,
+                                  border: Border.all(color: priorityColor(scheme, e.priority, priorities)),
+                                  borderRadius: BorderRadius.circular(4),
                                 ),
                               ),
                           ],
@@ -232,6 +244,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
             ),
           ),
         ],
+        ),
       ),
     );
   }

@@ -25,6 +25,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   url_launcher: ^6.2.5
+  file_picker: ^13.4.1
   home_widget: ^0.10.0
   workmanager: ^0.10.10
   path_drawing: ^1.0.1 # <-- ДОБАВЛЕНО для парсинга SVG
@@ -40,12 +41,15 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.1
 
 flutter:
+  config:
+    enable-swift-package-manager: false
   uses-material-design: true
 
   assets:
     - assets/images/main_map_light.svg
     - assets/images/main_map_dark.svg
     - assets/data/buildings.json
+    - assets/icon/daydock_d2_combined.png
 
   fonts:
     - family: Inter

@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path_drawing/path_drawing.dart';
 import 'package:xml/xml.dart';
 import 'package:salamanca/features/map/models/map_building.dart';
+import 'package:salamanca/features/map/widgets/building_search.dart';
 import 'package:salamanca/features/map/widgets/building_sheet.dart'; // даёт categoryIcon
+import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/shared/widgets/app_choice_chip.dart';
 
 const double kMapSize = 1500;
@@ -19,6 +22,10 @@ const Rect kMapContent = Rect.fromLTWH(0, 0, kMapSize, kMapSize);
 
 const double kTopInset = 52;
 
+// ---------------------------------------------------------------------------
+// Разбор SVG
+// ---------------------------------------------------------------------------
+
 final buildingShapesProvider = FutureProvider<Map<String, Path>>((ref) async {
   try {
     final raw =
@@ -29,10 +36,8 @@ final buildingShapesProvider = FutureProvider<Map<String, Path>>((ref) async {
   }
 });
 
-Map<String, Path> _parseShapes(String raw) {
-  final doc = XmlDocument.parse(raw);
-  final svg = doc.rootElement;
-
+/// Матрица «координаты SVG -> координаты карты 1500×1500».
+Matrix4 _viewMatrix(XmlElement svg) {
   double vx = 0, vy = 0, vw = kMapSize, vh = kMapSize;
   final vb = (svg.getAttribute('viewBox') ?? '')
       .trim()
@@ -46,10 +51,16 @@ Map<String, Path> _parseShapes(String raw) {
     vh = vb[3]!;
   }
   final k = math.min(kMapSize / vw, kMapSize / vh);
-  
-  final m = Matrix4.translationValues((kMapSize - vw * k) / 2, (kMapSize - vh * k) / 2, 0)
+
+  return Matrix4.translationValues(
+          (kMapSize - vw * k) / 2, (kMapSize - vh * k) / 2, 0)
       .multiplied(Matrix4.diagonal3Values(k, k, 1.0))
       .multiplied(Matrix4.translationValues(-vx, -vy, 0));
+}
+
+Map<String, Path> _parseShapes(String raw) {
+  final doc = XmlDocument.parse(raw);
+  final m = _viewMatrix(doc.rootElement);
 
   final result = <String, Path>{};
   for (final e in doc.descendants.whereType<XmlElement>()) {
@@ -108,10 +119,110 @@ Path? _shapePath(XmlElement e) {
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Здания в 3D: основание + приподнятая крыша
+// ---------------------------------------------------------------------------
+
+/// Здание из SVG: основание и высота (атрибут data-h).
+class BuildingShape {
+  const BuildingShape(this.id, this.base, this.height);
+
+  final String id;
+  final Path base;
+  final double height;
+
+  /// На сколько крыша приподнята над основанием (как в SVG).
+  Offset get lift => Offset(-0.35 * height, -height);
+}
+
+final svgBuildingsProvider = FutureProvider<List<BuildingShape>>((ref) async {
+  try {
+    final raw =
+        await rootBundle.loadString('assets/images/main_map_light.svg');
+    return _parseBuildingShapes(raw);
+  } catch (_) {
+    return const [];
+  }
+});
+
+List<BuildingShape> _parseBuildingShapes(String raw) {
+  final doc = XmlDocument.parse(raw);
+  final m = _viewMatrix(doc.rootElement);
+  final result = <BuildingShape>[];
+  for (final e in doc.descendants.whereType<XmlElement>()) {
+    final id = e.getAttribute('id') ?? '';
+    final h = double.tryParse(e.getAttribute('data-h') ?? '');
+    if (h == null) continue;
+    if (!id.startsWith('building_') && !id.startsWith('link_')) continue;
+    final p = _elementPath(e);
+    if (p != null) result.add(BuildingShape(id, p.transform(m.storage), h));
+  }
+  return result;
+}
+
+/// Основание + крыша + «заметённый» объём (для касаний и подсветки стен).
+class _Lifted {
+  _Lifted(this.base, this.lift)
+      : roof = base.shift(lift),
+        hit = _sweep(base, lift);
+
+  final Path base;
+  final Offset lift;
+  final Path roof;
+  final Path hit;
+
+  Offset get anchor => roof.getBounds().center;
+}
+
+Path _sweep(Path base, Offset lift) {
+  var result = base;
+  for (var i = 1; i <= 4; i++) {
+    result = Path.combine(
+        PathOperation.union, result, base.shift(lift * (i / 4)));
+  }
+  return result;
+}
+
+/// Сопоставляет здание из JSON со зданием в SVG по положению и размеру.
+Map<String, _Lifted> _matchBuildings(
+    List<MapBuilding> all, List<BuildingShape> svg) {
+  final result = <String, _Lifted>{};
+  for (final b in all) {
+    BuildingShape? best;
+    var bestScore = double.infinity;
+    for (final s in svg) {
+      final r = s.base.getBounds();
+      final score = (r.center - b.center).distance +
+          (r.width - b.width).abs() +
+          (r.height - b.height).abs();
+      if (score < bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    if (best == null || bestScore > 150) continue; // не нашли — старое поведение
+    final poly = b.polygon;
+    final base = (poly != null && poly.isNotEmpty)
+        ? (Path()..addPolygon(poly, true))
+        : best.base;
+    result[b.id] = _Lifted(base, best.lift);
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// Экран
+// ---------------------------------------------------------------------------
+
 class MapScreen extends ConsumerStatefulWidget {
-  const MapScreen({super.key, this.focusBuildingId});
+  const MapScreen({
+    super.key,
+    this.focusBuildingId,
+    this.selectionMode = false,
+  });
 
   final String? focusBuildingId;
+  final bool selectionMode;
 
   @override
   ConsumerState<MapScreen> createState() => _MapScreenState();
@@ -128,6 +239,11 @@ class _MapScreenState extends ConsumerState<MapScreen>
   String? _selectedId;
   Map<String, Path> _shapes = const {};
   bool _isInitialized = false;
+
+  // Сопоставление «здание из JSON -> здание в SVG с высотой».
+  Map<String, _Lifted> _matched = const {};
+  List<MapBuilding>? _matchedFor;
+  int _matchedSvg = -1;
 
   double _startScale = 1;
   Offset _startScene = Offset.zero;
@@ -152,6 +268,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   double get _scale => _controller.value.storage[0];
+
+  /// Точка здания для маркера и фокуса: центр крыши (если здание найдено в SVG).
+  Offset _anchor(MapBuilding b) => _matched[b.id]?.anchor ?? b.center;
 
   Matrix4 _clampMatrix(Matrix4 m) {
     if (_viewport == Size.zero) return m;
@@ -182,9 +301,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
   Matrix4 _anchored(double scale, Offset scene, Offset screen) {
     final t = screen - scene * scale;
-    return _clampMatrix(
-        Matrix4.translationValues(t.dx, t.dy, 0)
-            .multiplied(Matrix4.diagonal3Values(scale, scale, 1.0)));
+    return _clampMatrix(Matrix4.translationValues(t.dx, t.dy, 0)
+        .multiplied(Matrix4.diagonal3Values(scale, scale, 1.0)));
   }
 
   Matrix4 _fitMatrix() =>
@@ -220,31 +338,37 @@ class _MapScreenState extends ConsumerState<MapScreen>
     _anim.forward(from: 0);
   }
 
-  // ИСПРАВЛЕНО: Динамический расчет масштаба в зависимости от размера здания
   void _focusBuilding(MapBuilding b, {bool animate = true}) {
-    final rect = b.rect;
+    final rect = _matched[b.id]?.roof.getBounds() ?? b.rect;
     final visibleHeight = _viewport.height - kTopInset;
 
-    // Желаемые размеры здания на экране: 60% ширины экрана и 35% видимой высоты
     final maxW = _viewport.width * 0.6;
     final maxH = visibleHeight * 0.35;
 
-    // Считаем, какой масштаб нужен, чтобы здание вписалось в эти рамки
     final scaleX = maxW / (rect.width == 0 ? 1 : rect.width);
     final scaleY = maxH / (rect.height == 0 ? 1 : rect.height);
 
-    // Берем меньший из двух (чтобы длинное здание не вылезло за экран)
     final dynamicScale = math.min(scaleX, scaleY);
-
-    // Ограничиваем итоговый зум: не слишком близко (1.8), не слишком далеко (4.0)
     final s = dynamicScale.clamp(1.8, 4.0).toDouble();
 
-    final target = _focusMatrix(b.center, s);
+    final target = _focusMatrix(_anchor(b), s);
     if (animate) {
       _animateTo(target);
     } else {
       _controller.value = target;
     }
+  }
+
+  Future<void> _search(List<MapBuilding> all) async {
+    final b = await showSearch<MapBuilding?>(
+      context: context,
+      delegate: BuildingSearchDelegate(all),
+    );
+    if (b == null || !mounted) return;
+    if (_filters.isNotEmpty && !_filters.contains(b.category)) {
+      setState(_filters.clear); // иначе маркер здания был бы скрыт
+    }
+    _onBuildingTap(b);
   }
 
   void _onScaleStart(ScaleStartDetails d) {
@@ -276,13 +400,12 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final v = d.velocity.pixelsPerSecond;
     if (d.pointerCount == 0 && v.distance > 200) {
       final t = _controller.value.getTranslation();
-      
+
       final target = _clampMatrix(
-        Matrix4.translationValues(
-                t.x + v.dx * 0.25, t.y + v.dy * 0.25, 0)
+        Matrix4.translationValues(t.x + v.dx * 0.25, t.y + v.dy * 0.25, 0)
             .multiplied(Matrix4.diagonal3Values(s, s, 1.0)),
       );
-      
+
       _animateTo(target,
           duration: const Duration(milliseconds: 550),
           curve: Curves.decelerate);
@@ -307,8 +430,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     return _shapes[b.id];
   }
 
+  /// Контур подсветки: крыша (если здание найдено в SVG), иначе прежняя логика.
   Path _highlightShape(MapBuilding b) =>
-      _exactShape(b) ?? (Path()..addRect(b.rect));
+      _matched[b.id]?.roof ?? _exactShape(b) ?? (Path()..addRect(b.rect));
 
   MapBuilding? _hitTest(List<MapBuilding> buildings, Offset scenePoint) {
     MapBuilding? best;
@@ -316,16 +440,24 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     for (final b in buildings) {
       bool isHit;
-      final exact = _exactShape(b);
-      if (exact != null) {
-        isHit = exact.contains(scenePoint);
+      Offset center = b.center;
+
+      final lifted = _matched[b.id];
+      if (lifted != null) {
+        isHit = lifted.hit.contains(scenePoint);
+        center = lifted.anchor;
       } else {
-        final slop = kHitSlop / (_scale == 0 ? 1.0 : _scale);
-        isHit = b.rect.inflate(slop).contains(scenePoint);
+        final exact = _exactShape(b);
+        if (exact != null) {
+          isHit = exact.contains(scenePoint);
+        } else {
+          final slop = kHitSlop / (_scale == 0 ? 1.0 : _scale);
+          isHit = b.rect.inflate(slop).contains(scenePoint);
+        }
       }
 
       if (isHit) {
-        final d = (b.center - scenePoint).distanceSquared;
+        final d = (center - scenePoint).distanceSquared;
         if (d < bestDist) {
           bestDist = d;
           best = b;
@@ -340,7 +472,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
     var bestDist = 24.0;
 
     for (final b in buildings) {
-      final markerScreenPos = MatrixUtils.transformPoint(_controller.value, b.center);
+      final markerScreenPos =
+          MatrixUtils.transformPoint(_controller.value, _anchor(b));
       final dist = (markerScreenPos - viewportPoint).distance;
       if (dist < bestDist) {
         bestDist = dist;
@@ -360,6 +493,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
   void _onBuildingTap(MapBuilding b) {
     setState(() => _selectedId = b.id);
     _focusBuilding(b);
+
+    // Режим выбора места: шторку не показываем, подтверждение — снизу.
+    if (widget.selectionMode) return;
 
     showModalBottomSheet<void>(
       context: context,
@@ -392,13 +528,42 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final scheme = Theme.of(context).colorScheme;
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     _shapes = ref.watch(buildingShapesProvider).value ?? const {};
+    final svgBuildings = ref.watch(svgBuildingsProvider).value ?? const [];
+    
+    final taskCounts = ref.watch(buildingTaskCountsProvider);
+    final selected = _selectedId == null ? null : ref.watch(buildingByIdProvider(_selectedId!));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Карта кампуса')),
+      appBar: AppBar(
+        title: Text(widget.selectionMode ? 'Выберите место' : 'Карта кампуса'),
+        actions: [
+          IconButton(
+            tooltip: 'Поиск',
+            icon: const Icon(Icons.search),
+            onPressed: buildingsAsync.value == null
+                ? null
+                : () => _search(buildingsAsync.value!),
+          ),
+        ],
+      ),
+      bottomNavigationBar: widget.selectionMode
+          ? _SelectBar(
+              building: selected,
+              onConfirm: () => context.pop(selected!.id),
+            )
+          : null,
       body: buildingsAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Не удалось загрузить карту: $e')),
         data: (all) {
+          // Пересчитываем сопоставление только при смене данных.
+          if (!identical(_matchedFor, all) ||
+              _matchedSvg != svgBuildings.length) {
+            _matchedFor = all;
+            _matchedSvg = svgBuildings.length;
+            _matched = _matchBuildings(all, svgBuildings);
+          }
+
           final buildings = _filters.isEmpty
               ? all
               : [for (final b in all) if (_filters.contains(b.category)) b];
@@ -440,74 +605,73 @@ class _MapScreenState extends ConsumerState<MapScreen>
               return Stack(
                 children: [
                   GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onScaleStart: _onScaleStart,
-                      onScaleUpdate: _onScaleUpdate,
-                      onScaleEnd: _onScaleEnd,
-                      onTapUp: (d) => _handleTap(buildings, d.localPosition),
-                      onDoubleTapDown: (d) => _doubleTapPos = d.localPosition,
-                      onDoubleTap: _onDoubleTap,
-                      child: ClipRect(
-                        child: SizedBox.expand(
-                          child: Stack(
-                            children: [
-                              Positioned(
-                                left: 0,
-                                top: 0,
-                                width: kMapSize,
-                                height: kMapSize,
-                                child: ValueListenableBuilder<Matrix4>(
-                                  valueListenable: _controller,
-                                  builder: (context, matrix, child) =>
-                                      Transform(
-                                    transform: matrix,
-                                    alignment: Alignment.topLeft,
-                                    child: child,
-                                  ),
-                                  child: SizedBox(
-                                    width: kMapSize,
-                                    height: kMapSize,
-                                    child: Stack(
-                                      children: [
-                                        ColoredBox(
-                                          color: isDarkMode
-                                              ? const Color(0xFF0B132B)
-                                              : const Color(0xFFF8FAFC),
-                                          child: SvgPicture.asset(
-                                            isDarkMode
-                                                ? 'assets/images/main_map_dark.svg'
-                                                : 'assets/images/main_map_light.svg',
-                                            width: kMapSize,
-                                            height: kMapSize,
-                                            fit: BoxFit.contain,
-                                          ),
+                    behavior: HitTestBehavior.opaque,
+                    onScaleStart: _onScaleStart,
+                    onScaleUpdate: _onScaleUpdate,
+                    onScaleEnd: _onScaleEnd,
+                    onTapUp: (d) => _handleTap(buildings, d.localPosition),
+                    onDoubleTapDown: (d) => _doubleTapPos = d.localPosition,
+                    onDoubleTap: _onDoubleTap,
+                    child: ClipRect(
+                      child: SizedBox.expand(
+                        child: Stack(
+                          children: [
+                            Positioned(
+                              left: 0,
+                              top: 0,
+                              width: kMapSize,
+                              height: kMapSize,
+                              child: ValueListenableBuilder<Matrix4>(
+                                valueListenable: _controller,
+                                builder: (context, matrix, child) => Transform(
+                                  transform: matrix,
+                                  alignment: Alignment.topLeft,
+                                  child: child,
+                                ),
+                                child: SizedBox(
+                                  width: kMapSize,
+                                  height: kMapSize,
+                                  child: Stack(
+                                    children: [
+                                      ColoredBox(
+                                        color: isDarkMode
+                                            ? const Color(0xFF0B132B)
+                                            : const Color(0xFFF8FAFC),
+                                        child: SvgPicture.asset(
+                                          isDarkMode
+                                              ? 'assets/images/main_map_dark.svg'
+                                              : 'assets/images/main_map_light.svg',
+                                          width: kMapSize,
+                                          height: kMapSize,
+                                          fit: BoxFit.contain,
                                         ),
-                                        for (final b in buildings)
-                                          if (b.id == _selectedId)
-                                            Positioned.fill(
-                                              child: IgnorePointer(
-                                                child: CustomPaint(
-                                                  painter: _ShapeHighlightPainter(
-                                                    path: _highlightShape(b),
-                                                    fill: scheme.secondary
-                                                        .withValues(
-                                                            alpha: 0.35),
-                                                    stroke: scheme.secondary,
-                                                  ),
+                                      ),
+                                      for (final b in buildings)
+                                        if (b.id == _selectedId)
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: CustomPaint(
+                                                painter:
+                                                    _ShapeHighlightPainter(
+                                                  path: _highlightShape(b),
+                                                  sweep: _matched[b.id]?.hit,
+                                                  fill: scheme.secondary
+                                                      .withValues(alpha: 0.35),
+                                                  stroke: scheme.secondary,
                                                 ),
                                               ),
                                             ),
-                                      ],
-                                    ),
+                                          ),
+                                    ],
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ),
+                    ),
                   ),
-                  
                   IgnorePointer(
                     child: ValueListenableBuilder<Matrix4>(
                       valueListenable: _controller,
@@ -524,6 +688,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                 currentScale: currentScale,
                                 isDarkMode: isDarkMode,
                                 scheme: scheme,
+                                taskCount: taskCounts[b.id] ?? 0,
                               ),
                           ],
                         );
@@ -565,8 +730,9 @@ class _MapScreenState extends ConsumerState<MapScreen>
     required double currentScale,
     required bool isDarkMode,
     required ColorScheme scheme,
+    required int taskCount,
   }) {
-    final screenPos = MatrixUtils.transformPoint(matrix, b.center);
+    final screenPos = MatrixUtils.transformPoint(matrix, _anchor(b));
 
     if (screenPos.dx < -200 ||
         screenPos.dx > _viewport.width + 200 ||
@@ -612,6 +778,30 @@ class _MapScreenState extends ConsumerState<MapScreen>
             ),
           ),
         ),
+        if (taskCount > 0)
+          Positioned(
+            left: screenPos.dx + 2,
+            top: screenPos.dy - 18,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: scheme.secondary,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: scheme.surface, width: 1.5),
+              ),
+              child: Text(
+                taskCount > 99 ? '99+' : '$taskCount',
+                style: TextStyle(
+                  fontSize: 10,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSecondary,
+                ),
+              ),
+            ),
+          ),
         if (showLabel)
           Positioned(
             left: screenPos.dx - 65,
@@ -622,8 +812,8 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 4, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                     decoration: BoxDecoration(
                       color: isDarkMode
                           ? Colors.black.withValues(alpha: 0.65)
@@ -691,18 +881,66 @@ class _CategoryFilterBar extends StatelessWidget {
   }
 }
 
+class _SelectBar extends StatelessWidget {
+  const _SelectBar({required this.building, required this.onConfirm});
+  final MapBuilding? building;
+  final VoidCallback onConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      elevation: 8,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  building?.name ?? 'Нажмите на здание на карте',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              const SizedBox(width: 12),
+              // minimumSize переопределён: в теме у FilledButton ширина
+              // бесконечная, внутри Row это ломает layout.
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(120, 48)),
+                onPressed: building == null ? null : onConfirm,
+                child: const Text('Выбрать'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Подсветка выбранного здания: тонированный объём (стены) и крыша.
 class _ShapeHighlightPainter extends CustomPainter {
   _ShapeHighlightPainter({
     required this.path,
     required this.fill,
     required this.stroke,
+    this.sweep,
   });
+
   final Path path;
+  final Path? sweep;
   final Color fill;
   final Color stroke;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final s = sweep;
+    if (s != null) {
+      canvas.drawPath(s, Paint()..color = fill.withValues(alpha: 0.16));
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -721,5 +959,8 @@ class _ShapeHighlightPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ShapeHighlightPainter old) =>
-      old.fill != fill || old.stroke != stroke || old.path != path;
+      old.fill != fill ||
+      old.stroke != stroke ||
+      old.path != path ||
+      old.sweep != sweep;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:salamanca/core/utils/date_utils.dart';
+import 'package:salamanca/features/calendar/calendar_navigation.dart';
 import 'package:salamanca/features/tasks/widgets/day_task_list.dart';
 
 class DayScreen extends StatelessWidget {
@@ -24,7 +25,12 @@ class DayScreen extends StatelessWidget {
           const SizedBox(width: 8),
         ],
       ),
-      body: DayTaskList(day: day),
+      body: Column(
+        children: [
+          CalendarNavigation(view: CalendarView.day, date: day),
+          Expanded(child: DayTaskList(day: day, showTimeline: true)),
+        ],
+      ),
     );
   }
 }

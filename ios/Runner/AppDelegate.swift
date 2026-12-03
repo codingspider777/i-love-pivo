@@ -1,12 +1,11 @@
 import Flutter
+import QuickLook
 import UIKit
-import CoreLocation
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, CLLocationManagerDelegate {
-  private let locationManager = CLLocationManager()
-  private var locationReply: FlutterResult?
-  private var locationChannel: FlutterMethodChannel?
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, QLPreviewControllerDataSource {
+  private var previewURL: URL?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -16,31 +15,54 @@ import CoreLocation
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    locationManager.delegate = self
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DayDockLocation") {
-      let channel = FlutterMethodChannel(name: "daydock/location", binaryMessenger: registrar.messenger())
-      locationChannel = channel
-      channel.setMethodCallHandler { [weak self] call, reply in
-        guard call.method == "requestPermission", let self = self else { reply(FlutterMethodNotImplemented); return }
-        guard CLLocationManager.locationServicesEnabled() else { reply("disabled"); return }
-        if self.locationManager.authorizationStatus == .notDetermined {
-          guard self.locationReply == nil else { reply("pending"); return }
-          self.locationReply = reply
-          self.locationManager.requestWhenInUseAuthorization()
-        } else { reply(self.locationStatus()) }
+    let channel = FlutterMethodChannel(
+      name: "daydock/attachments",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "preview" else {
+        result(FlutterMethodNotImplemented)
+        return
       }
+      guard let self, let path = call.arguments as? String else {
+        result(FlutterError(code: "invalid_attachment", message: nil, details: nil))
+        return
+      }
+      self.showPreview(path: path, result: result)
     }
   }
-  private func locationStatus() -> String {
-    switch locationManager.authorizationStatus {
-      case .authorizedAlways, .authorizedWhenInUse: return "authorized"
-      case .denied, .restricted: return "denied"
-      default: return "notDetermined"
+
+  private func showPreview(path: String, result: FlutterResult) {
+    let url = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+    let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+    let root = support?.appendingPathComponent("task-attachments").resolvingSymlinksInPath()
+    guard let root, url.path.hasPrefix(root.path + "/"),
+          FileManager.default.isReadableFile(atPath: url.path),
+          QLPreviewController.canPreview(url as NSURL),
+          let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene,
+          var presenter = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+      result(FlutterError(code: "attachment_unavailable", message: nil, details: nil))
+      return
     }
+    while let presented = presenter.presentedViewController {
+      presenter = presented
+    }
+    guard !(presenter is QLPreviewController) else {
+      result(nil)
+      return
+    }
+    previewURL = url
+    let controller = QLPreviewController()
+    controller.dataSource = self
+    presenter.present(controller, animated: true)
+    result(nil)
   }
-  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-    guard manager.authorizationStatus != .notDetermined, let reply = locationReply else { return }
-    locationReply = nil
-    reply(locationStatus())
+
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+    return previewURL == nil ? 0 : 1
+  }
+
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+    return previewURL! as NSURL
   }
 }
