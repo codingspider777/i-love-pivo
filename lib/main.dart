@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -59,6 +61,8 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
   late final GoRouter _router = createAppRouter();
   late final AppSettings _settings;
+  Timer? _remindersTimer;
+
   @override
   void initState() {
     super.initState();
@@ -66,7 +70,15 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
     _settings = ref.read(settingsProvider)..addListener(_refreshReminders);
   }
 
+  /// Серия быстрых изменений (импорт расписания, перетаскивание)
+  /// пересоздаёт напоминания один раз, а не на каждое изменение.
   void _refreshReminders() {
+    _remindersTimer?.cancel();
+    _remindersTimer = Timer(const Duration(milliseconds: 500), _syncReminders);
+  }
+
+  void _syncReminders() {
+    if (!mounted) return;
     final tasks = ref.read(tasksStreamProvider).value;
     if (tasks == null) return;
     ref
@@ -89,6 +101,7 @@ class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _remindersTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _settings.removeListener(_refreshReminders);
     _router.dispose();
