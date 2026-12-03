@@ -26,6 +26,7 @@ dependencies:
     sdk: flutter
   url_launcher: ^6.2.5
   file_picker: ^13.4.1
+  open_filex: ^4.7.0 # <-- ДОБАВЛЕНО: открытие вложений (PDF, документы) на Android
   home_widget: ^0.10.0
   workmanager: ^0.10.10
   path_drawing: ^1.0.1 # <-- ДОБАВЛЕНО для парсинга SVG
