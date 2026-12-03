@@ -5,10 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/features/settings/settings.dart';
 
 class GlassPanel extends ConsumerWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 0});
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.radius = 0,
+    this.blur = true,
+  });
 
   final Widget child;
   final double radius;
+
+  /// false — «стекло» без размытия (BackdropFilter). Нужно для длинных
+  /// списков: размытие в каждом элементе сильно нагружает GPU.
+  final bool blur;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -27,12 +36,14 @@ class GlassPanel extends ConsumerWidget {
           ),
           child: Material(type: MaterialType.transparency, child: child),
         );
-        if (!settings.glass) return panel;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: panel,
+        if (!settings.glass || !blur) return RepaintBoundary(child: panel);
+        return RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: panel,
+            ),
           ),
         );
       },

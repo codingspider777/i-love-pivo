@@ -9,6 +9,7 @@ import 'package:salamanca/features/settings/providers/settings_providers.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
 import 'package:salamanca/features/tasks/quick_add/quick_add_sheet.dart';
 import 'package:salamanca/features/tasks/widgets/day_task_list.dart';
+import 'package:salamanca/features/tasks/widgets/next_deadline_chip.dart';
 import 'package:salamanca/features/tasks/widgets/task_tile.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:salamanca/features/calendar/calendar_navigation.dart';
@@ -49,7 +50,8 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = ref.watch(calendarTasksProvider);
+    // Задачи уже разложены по дням (один проход вместо 42 фильтраций).
+    final byDay = ref.watch(tasksByDayProvider);
     final cats = ref.watch(categoriesProvider);
     final priorities = ref.watch(priorityColorsProvider);
     final theme = Theme.of(context);
@@ -124,7 +126,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                   rowHeight: (constraints.maxHeight / 13).clamp(22.0, 46.0).toDouble(),
                   daysOfWeekHeight: 28,
                   selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-                  eventLoader: (day) => tasksOnDay(tasks, day),
+                  eventLoader: (day) => byDay[dateOnly(day)] ?? const <Task>[],
                   onDaySelected: (selected, focused) {
                     setState(() {
                       _selectedDay = dateOnly(selected);
@@ -212,15 +214,20 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
               ),
             ),
           ),
+          // Заголовок дня + обратный отсчёт до ближайшего дедлайна
+          // (в одной строке, чтобы не увеличивать высоту экрана).
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                toBeginningOfSentenceCase(
-                    formatDayTitle(_selectedDay, locale))!,
-                style: theme.textTheme.titleMedium,
-              ),
+            child: Row(
+              children: [
+                Text(
+                  toBeginningOfSentenceCase(
+                      formatDayTitle(_selectedDay, locale))!,
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: NextDeadlineChip()),
+              ],
             ),
           ),
           // Плавная смена списка при переключении дня.
