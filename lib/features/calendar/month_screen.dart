@@ -7,6 +7,7 @@ import 'package:salamanca/data/models/category.dart';
 import 'package:salamanca/data/models/task.dart';
 import 'package:salamanca/features/settings/providers/settings_providers.dart';
 import 'package:salamanca/features/tasks/providers/tasks_provider.dart';
+import 'package:salamanca/features/tasks/widgets/next_deadline_chip.dart';
 import 'package:salamanca/features/tasks/widgets/task_tile.dart';
 import 'package:table_calendar/table_calendar.dart';
 import 'package:salamanca/features/calendar/calendar_navigation.dart';
@@ -64,7 +65,8 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = ref.watch(calendarTasksProvider);
+    // Задачи уже разложены по дням (один проход вместо 42 фильтраций).
+    final byDay = ref.watch(tasksByDayProvider);
     final cats = ref.watch(categoriesProvider);
     final priorities = ref.watch(priorityColorsProvider);
     final theme = Theme.of(context);
@@ -176,11 +178,14 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                                     CalendarFormat.month: 'Месяц',
                                   },
                                   rowHeight: rowHeight,
-                                  formatAnimationDuration: Duration.zero,
+                                  formatAnimationDuration: const Duration(
+                                    milliseconds: 120,
+                                  ),
                                   daysOfWeekHeight: 28,
                                   selectedDayPredicate: (day) =>
                                       isSameDay(_selectedDay, day),
-                                  eventLoader: (day) => tasksOnDay(tasks, day),
+                                  eventLoader: (day) =>
+                                      byDay[dateOnly(day)] ?? const <Task>[],
                                   onPageChanged: (focused) =>
                                       setState(() => _focusedDay = focused),
                                   calendarBuilders: CalendarBuilders<Task>(
@@ -385,6 +390,7 @@ class _MonthScreenState extends ConsumerState<MonthScreen> {
                       extra: revealed,
                     ),
                   ),
+                  const NextDeadlineChip(),
                 ],
               ),
             ),

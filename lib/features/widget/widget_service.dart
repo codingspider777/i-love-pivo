@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -47,8 +48,17 @@ class WidgetService {
 
   static bool _running = false;
   static (List<Task>, List<TaskCategory>)? _pending;
+  static Timer? _debounce;
 
-  /// Вызов из UI: несколько быстрых изменений схлопываются в один рендер.
+  /// Вызов из UI: серия быстрых изменений превращается в один рендер
+  /// (3 PNG за раз — дорогая операция).
+  static void syncDebounced(List<Task> tasks, List<TaskCategory> cats) {
+    if (!_isAndroid) return;
+    _debounce?.cancel();
+    _debounce =
+        Timer(const Duration(milliseconds: 700), () => sync(tasks, cats));
+  }
+
   static Future<void> sync(List<Task> tasks, List<TaskCategory> cats) async {
     if (!_isAndroid) return;
     _pending = (tasks, cats);
@@ -110,7 +120,7 @@ final widgetSyncProvider = Provider<void>((ref) {
     final tasks = ref.read(tasksStreamProvider).value;
     if (tasks == null) return;
     final cats = ref.read(categoriesStreamProvider).value;
-    WidgetService.sync(tasks, cats ?? TaskCategory.defaults);
+    WidgetService.syncDebounced(tasks, cats ?? TaskCategory.defaults);
   }
 
   ref.listen(tasksStreamProvider, (_, _) => push(), fireImmediately: true);

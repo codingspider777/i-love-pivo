@@ -49,21 +49,36 @@ int _minutes(Task t) {
   return time == null ? 24 * 60 : time.hour * 60 + time.minute;
 }
 
+/// Сначала по времени, затем по приоритету.
+int compareTasks(Task a, Task b) {
+  final byTime = _minutes(a).compareTo(_minutes(b));
+  if (byTime != 0) return byTime;
+  return b.priority.index.compareTo(a.priority.index);
+}
+
 /// Задачи конкретного дня: сначала по времени, затем по приоритету.
 List<Task> tasksOnDay(List<Task> tasks, DateTime day) {
   final d = dateOnly(day);
   final result = tasks.where((t) => dateOnly(t.date) == d).toList();
-  result.sort((a, b) {
-    final byTime = _minutes(a).compareTo(_minutes(b));
-    if (byTime != 0) return byTime;
-    return b.priority.index.compareTo(a.priority.index);
-  });
+  result.sort(compareTasks);
   return result;
 }
 
+/// Все задачи, разложенные по дням один раз (а не фильтрация на каждый день).
+final tasksByDayProvider = Provider<Map<DateTime, List<Task>>>((ref) {
+  final map = <DateTime, List<Task>>{};
+  for (final t in ref.watch(calendarTasksProvider)) {
+    (map[dateOnly(t.date)] ??= []).add(t);
+  }
+  for (final list in map.values) {
+    list.sort(compareTasks);
+  }
+  return map;
+});
+
 /// Передавать день в виде dateOnly(...).
 final tasksForDayProvider = Provider.family<List<Task>, DateTime>(
-  (ref, day) => tasksOnDay(ref.watch(calendarTasksProvider), day),
+  (ref, day) => ref.watch(tasksByDayProvider)[dateOnly(day)] ?? const [],
 );
 
 /// buildingId -> число невыполненных задач (для бейджей на карте).

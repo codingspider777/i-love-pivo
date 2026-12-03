@@ -10,11 +10,16 @@ class GlassPanel extends ConsumerWidget {
     required this.child,
     this.radius = 0,
     this.glassOpacity,
+    this.blur = true,
   });
 
   final Widget child;
   final double radius;
   final double? glassOpacity;
+
+  /// false — «стекло» без размытия (BackdropFilter). Нужно для длинных
+  /// списков: размытие в каждом элементе сильно нагружает GPU.
+  final bool blur;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -34,12 +39,14 @@ class GlassPanel extends ConsumerWidget {
           ),
           child: Material(type: MaterialType.transparency, child: child),
         );
-        if (!usesGlass) return panel;
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: panel,
+        if (!usesGlass || !blur) return RepaintBoundary(child: panel);
+        return RepaintBoundary(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: panel,
+            ),
           ),
         );
       },

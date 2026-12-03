@@ -44,6 +44,7 @@ class TaskTile extends ConsumerWidget {
       clipBehavior: Clip.antiAlias,
       child: GlassPanel(
         radius: 16,
+        blur: false, // размытие в каждой плитке списка сильно тормозит
         child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
