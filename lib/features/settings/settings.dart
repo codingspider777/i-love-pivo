@@ -11,6 +11,7 @@ class AppSettings extends ChangeNotifier {
   bool notifications = true;
   bool sound = true;
   bool glass = false;
+  double menuTransparency = .4;
   bool appearanceChosen = false;
   Set<int> hiddenCalendars = {};
   int reminderMinutes = 15;
@@ -32,6 +33,10 @@ class AppSettings extends ChangeNotifier {
       notifications = data['notifications'] != false;
       sound = data['sound'] != false;
       glass = data['glass'] == true;
+      final transparency = data['menuTransparency'];
+      if (transparency is num && transparency.isFinite) {
+        menuTransparency = transparency.clamp(0, 1).toDouble();
+      }
       appearanceChosen = data['appearanceChosen'] == true;
       final hidden = data['hiddenCalendars'];
       if (hidden is List) hiddenCalendars = hidden.whereType<int>().toSet();
@@ -50,6 +55,7 @@ class AppSettings extends ChangeNotifier {
     bool? playSound,
     int? minutes,
     bool? glassStyle,
+    double? menuGlassTransparency,
     Set<int>? hiddenCalendarIds,
   }) async {
     if (themeMode != null) theme = themeMode;
@@ -61,6 +67,9 @@ class AppSettings extends ChangeNotifier {
       appearanceChosen = true;
     }
     if (hiddenCalendarIds != null) hiddenCalendars = Set.of(hiddenCalendarIds);
+    if (menuGlassTransparency != null && menuGlassTransparency.isFinite) {
+      menuTransparency = menuGlassTransparency.clamp(0, 1).toDouble();
+    }
     notifyListeners();
     final content = jsonEncode({
       'theme': theme.name,
@@ -68,6 +77,7 @@ class AppSettings extends ChangeNotifier {
       'sound': sound,
       'minutes': reminderMinutes,
       'glass': glass,
+      'menuTransparency': menuTransparency,
       'appearanceChosen': appearanceChosen,
       'hiddenCalendars': hiddenCalendars.toList(),
     });

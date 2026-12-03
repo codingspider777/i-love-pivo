@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,17 +11,22 @@ import 'package:salamanca/features/tasks/widgets/priority_chips.dart';
 import 'package:salamanca/features/tasks/task_attachments.dart';
 import 'package:salamanca/shared/widgets/app_choice_chip.dart';
 import 'package:salamanca/shared/widgets/custom_text_field.dart';
+import 'package:salamanca/shared/widgets/glass_panel.dart';
 
 /// Редактор задачи. Если [taskId] задан — редактирование, иначе создание.
 class TaskEditorScreen extends ConsumerStatefulWidget {
   const TaskEditorScreen({
     super.key,
+    this.inSheet = false,
+    this.onDismissProgress,
     this.taskId,
     this.initialDate,
     this.initialTitle,
     this.initialBuildingId,
   });
 
+  final bool inSheet;
+  final ValueChanged<double>? onDismissProgress;
   final String? taskId;
   final DateTime? initialDate;
   final String? initialTitle;
@@ -30,12 +36,19 @@ class TaskEditorScreen extends ConsumerStatefulWidget {
   ConsumerState<TaskEditorScreen> createState() => _TaskEditorScreenState();
 }
 
-class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
+class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen>
+    with SingleTickerProviderStateMixin {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleCtrl;
   late final TextEditingController _descCtrl;
   final _dateCtrl = TextEditingController();
   final _timeCtrl = TextEditingController();
+
+  late final AnimationController _slide = AnimationController(vsync: this)
+    ..addListener(() => widget.onDismissProgress?.call(_slide.value));
+  double _dragStartY = 0;
+  bool _draggingKeyboard = false;
+  bool _dismissing = false;
 
   Task? _existing;
   late DateTime _date;
@@ -53,11 +66,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     super.initState();
     if (_isEditing) {
       final id = int.tryParse(widget.taskId!);
-      _existing =
-          ref.read(tasksProvider).where((t) => t.id == id).firstOrNull;
+      _existing = ref.read(tasksProvider).where((t) => t.id == id).firstOrNull;
     }
     final task = _existing;
-    _titleCtrl = TextEditingController(text: task?.title ?? widget.initialTitle);
+    _titleCtrl = TextEditingController(
+      text: task?.title ?? widget.initialTitle,
+    );
     _descCtrl = TextEditingController(text: task?.description);
     _date = task?.date ?? widget.initialDate ?? dateOnly(DateTime.now());
     _time = task?.time;
@@ -78,6 +92,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
 
   @override
   void dispose() {
+    _slide.dispose();
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _dateCtrl.dispose();
@@ -85,8 +100,10 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     super.dispose();
   }
 
-  void _syncDate() => _dateCtrl.text =
-      formatLongDate(_date, Localizations.localeOf(context).toString());
+  void _syncDate() => _dateCtrl.text = formatLongDate(
+    _date,
+    Localizations.localeOf(context).toString(),
+  );
 
   void _syncTime() => _timeCtrl.text = _time?.format(context) ?? '';
 
@@ -135,30 +152,34 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
 
     try {
       if (existing != null) {
-        await actions.update(existing.copyWith(
-          title: title,
-          description: description,
-          date: _date,
-          time: _time,
-          clearTime: _time == null,
-          priority: _priority,
-          categoryId: _categoryId,
-          buildingId: _buildingId,
-          clearBuilding: _buildingId == null,
-        ));
+        await actions.update(
+          existing.copyWith(
+            title: title,
+            description: description,
+            date: _date,
+            time: _time,
+            clearTime: _time == null,
+            priority: _priority,
+            categoryId: _categoryId,
+            buildingId: _buildingId,
+            clearBuilding: _buildingId == null,
+          ),
+        );
       } else {
-        await actions.add(Task(
-          id: 0,
-          title: title,
-          description: description,
-          date: _date,
-          time: _time,
-          priority: _priority,
-          categoryId: _categoryId,
-          buildingId: _buildingId,
-        ));
+        await actions.add(
+          Task(
+            id: 0,
+            title: title,
+            description: description,
+            date: _date,
+            time: _time,
+            priority: _priority,
+            categoryId: _categoryId,
+            buildingId: _buildingId,
+          ),
+        );
       }
-      if (mounted) context.pop();
+      if (mounted) Navigator.of(context).pop();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -191,7 +212,7 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
       final taskId = _existing!.id;
       await ref.read(tasksActionsProvider).remove(taskId);
       await discardTaskAttachments(taskId);
-      if (mounted) context.pop();
+      if (mounted) Navigator.of(context).pop();
     }
   }
 
@@ -213,6 +234,44 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     return null;
   }
 
+  void _settleDrag(DragEndDetails? details) async {
+    final velocity = details?.primaryVelocity ?? 0;
+    final dismiss =
+        details != null &&
+        (velocity > 650 || (_slide.value > .15 && velocity > -350));
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (!dismiss) {
+      await _slide.animateTo(
+        0,
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 295),
+        curve: const Cubic(.2, .85, .3, 1.035),
+      );
+      return;
+    }
+
+    setState(() => _dismissing = true);
+    FocusScope.of(context).unfocus();
+    await _slide.animateTo(
+      1,
+      duration: reduceMotion
+          ? Duration.zero
+          : Duration(milliseconds: velocity > 650 ? 105 : 260),
+      curve: velocity > 650
+          ? Curves.easeOutCubic
+          : const Cubic(.2, .85, .3, 1.035),
+    );
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == true && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      _slide.value = 0;
+      setState(() => _dismissing = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isEditing && _existing == null) {
@@ -225,25 +284,91 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
     final theme = Theme.of(context);
     final categories = ref.watch(categoriesProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Назад',
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-          onPressed: () => context.pop(),
+    final appBar = AppBar(
+      backgroundColor: widget.inSheet ? Colors.transparent : null,
+      leading: IconButton(
+        tooltip: 'Назад',
+        icon: Icon(
+          widget.inSheet ? Icons.close : Icons.arrow_back_ios_new_rounded,
+          size: 20,
         ),
-        titleSpacing: 0,
-        title: Text(_isEditing ? 'Редактирование' : 'Новая задача'),
-        actions: [
-          if (_isEditing)
-            IconButton(
-              tooltip: 'Удалить',
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
-            ),
-        ],
+        onPressed: () => Navigator.of(context).pop(),
       ),
+      titleSpacing: 0,
+      title: Text(_isEditing ? 'Редактирование' : 'Новая задача'),
+      bottom: _isEditing
+          ? null
+          : PreferredSize(
+              preferredSize: const Size.fromHeight(18),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.outline,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+      actions: [
+        if (_isEditing)
+          IconButton(
+            tooltip: 'Удалить',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: _delete,
+          ),
+      ],
+    );
+
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final editor = Scaffold(
+      backgroundColor: widget.inSheet ? Colors.transparent : null,
+      appBar: _isEditing
+          ? appBar
+          : PreferredSize(
+              preferredSize: appBar.preferredSize,
+              child: GestureDetector(
+                key: const ValueKey('new-task-drag-handle'),
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
+                onVerticalDragStart: _saving || _dismissing
+                    ? null
+                    : (details) {
+                        _draggingKeyboard = keyboardVisible;
+                        if (_draggingKeyboard) {
+                          FocusScope.of(context).unfocus();
+                          return;
+                        }
+                        _slide.stop();
+                        _dragStartY =
+                            details.globalPosition.dy -
+                            _slide.value * MediaQuery.sizeOf(context).height;
+                      },
+                onVerticalDragUpdate: _saving || _dismissing
+                    ? null
+                    : (details) {
+                        if (_draggingKeyboard) return;
+                        _slide.value =
+                            ((details.globalPosition.dy - _dragStartY) /
+                                    MediaQuery.sizeOf(context).height)
+                                .clamp(0, 1);
+                      },
+                onVerticalDragEnd: _saving || _dismissing
+                    ? null
+                    : (details) {
+                        if (!_draggingKeyboard) _settleDrag(details);
+                      },
+                onVerticalDragCancel: _saving || _dismissing
+                    ? null
+                    : () => _settleDrag(null),
+                child: appBar,
+              ),
+            ),
       body: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
@@ -286,12 +411,21 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    for (final (label, days) in const [('Сегодня', 0), ('Завтра', 1)])
+                    for (final (label, days) in const [
+                      ('Сегодня', 0),
+                      ('Завтра', 1),
+                    ])
                       ActionChip(
                         label: Text(label),
                         onPressed: () {
                           final now = DateTime.now();
-                          setState(() => _date = DateTime(now.year, now.month, now.day + days));
+                          setState(
+                            () => _date = DateTime(
+                              now.year,
+                              now.month,
+                              now.day + days,
+                            ),
+                          );
                           _syncDate();
                         },
                       ),
@@ -321,9 +455,12 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
               const SizedBox(height: 20),
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 6),
-                child: Text('Место (необязательно)',
-                    style: theme.textTheme.labelMedium
-                        ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                child: Text(
+                  'Место (необязательно)',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
               InkWell(
                 borderRadius: BorderRadius.circular(12),
@@ -336,15 +473,16 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                         : IconButton(
                             tooltip: 'Убрать место',
                             icon: const Icon(Icons.close),
-                            onPressed: () =>
-                                setState(() => _buildingId = null),
+                            onPressed: () => setState(() => _buildingId = null),
                           ),
                   ),
                   child: Text(
                     _buildingId == null
                         ? 'Не выбрано'
-                        : (ref.watch(buildingByIdProvider(_buildingId!))?.name ??
-                            'Здание'),
+                        : (ref
+                                  .watch(buildingByIdProvider(_buildingId!))
+                                  ?.name ??
+                              'Здание'),
                     style: _buildingId == null
                         ? TextStyle(color: theme.colorScheme.onSurfaceVariant)
                         : null,
@@ -356,8 +494,9 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                 padding: const EdgeInsets.only(left: 4, bottom: 8),
                 child: Text(
                   'Приоритет',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               PriorityChips(
@@ -369,8 +508,9 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
                 padding: const EdgeInsets.only(left: 4, bottom: 8),
                 child: Text(
                   'Категория',
-                  style: theme.textTheme.labelMedium
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
               Wrap(
@@ -398,6 +538,22 @@ class _TaskEditorScreenState extends ConsumerState<TaskEditorScreen> {
             child: const Text('Сохранить'),
           ),
         ),
+      ),
+    );
+
+    final panel = widget.inSheet
+        ? ClipRRect(
+            borderRadius: BorderRadius.circular(30),
+            child: GlassPanel(radius: 30, child: editor),
+          )
+        : editor;
+    if (_isEditing) return panel;
+    return AnimatedBuilder(
+      animation: _slide,
+      child: IgnorePointer(ignoring: _dismissing, child: panel),
+      builder: (context, child) => Transform.translate(
+        offset: Offset(0, _slide.value * MediaQuery.sizeOf(context).height),
+        child: child,
       ),
     );
   }

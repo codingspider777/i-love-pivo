@@ -3,7 +3,7 @@
     <dependencies>
         <deployment identifier="iOS"/>
         <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="12089"/>
-        <capability name="System colors in document resources" minToolsVersion="11.0"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
     </dependencies>
     <scenes>
         <!--View Controller-->
@@ -17,15 +17,21 @@
                     <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" image="DayDockLaunch" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
+                            <imageView opaque="NO" clipsSubviews="YES" contentMode="scaleAspectFit" image="DayDockLaunch" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
+                            <label opaque="NO" userInteractionEnabled="NO" text="DayDock" textAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="dock-title-label">
+                                <fontDescription key="fontDescription" type="boldSystem" pointSize="24"/>
+                                <color key="textColor" name="DayDockLaunchText"/>
+                            </label>
                         </subviews>
-                        <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                        <color key="backgroundColor" name="DayDockLaunchSurface"/>
                         <constraints>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" constant="128" id="YSR-0w-yr1"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="height" constant="128" id="YSR-0h-yr2"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" constant="104" id="YSR-0w-yr1"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="height" constant="104" id="YSR-0h-yr2"/>
+                            <constraint firstItem="dock-title-label" firstAttribute="centerX" secondItem="YRO-k0-Ey4" secondAttribute="centerX" id="dock-title-center"/>
+                            <constraint firstItem="dock-title-label" firstAttribute="top" secondItem="YRO-k0-Ey4" secondAttribute="bottom" constant="28" id="dock-title-top"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -36,8 +42,11 @@
     </scenes>
     <resources>
         <image name="DayDockLaunch" width="128" height="128"/>
-        <systemColor name="systemBackgroundColor">
-            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-        </systemColor>
+        <namedColor name="DayDockLaunchSurface">
+            <color red="0.973" green="0.980" blue="0.988" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+        <namedColor name="DayDockLaunchText">
+            <color red="0.101" green="0.106" blue="0.153" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
     </resources>
 </document>

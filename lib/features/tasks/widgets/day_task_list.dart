@@ -11,9 +11,15 @@ import 'package:salamanca/shared/widgets/empty_state.dart';
 
 /// Список задач выбранного дня (из Drift) + пустое состояние.
 class DayTaskList extends ConsumerStatefulWidget {
-  const DayTaskList({super.key, required this.day, this.showTimeline = false});
+  const DayTaskList({
+    super.key,
+    required this.day,
+    this.showTimeline = false,
+    this.showEmptyState = true,
+  });
   final DateTime day;
   final bool showTimeline;
+  final bool showEmptyState;
 
   @override
   ConsumerState<DayTaskList> createState() => _DayTaskListState();
@@ -44,7 +50,11 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
               restore = false;
               await discardTaskAttachments(task.id);
               if (mounted) {
-                messenger.showSnackBar(const SnackBar(content: Text('Не удалось восстановить задачу')));
+                messenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('Не удалось восстановить задачу'),
+                  ),
+                );
               }
             }
           },
@@ -64,68 +74,66 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
     final actions = ref.read(tasksActionsProvider);
 
     if (tasks.isEmpty && !widget.showTimeline) {
+      if (!widget.showEmptyState) return const SizedBox.shrink();
       return EmptyState(
         icon: Icons.event_available,
         title: 'На этот день задач нет',
         message: 'Нажмите «+», чтобы добавить',
         actionLabel: 'Быстрая задача',
         actionIcon: Icons.bolt_rounded,
-        onAction: () =>
-            QuickAddSheet.show(context, date: dateOnly(widget.day)),
+        onAction: () => QuickAddSheet.show(context, date: dateOnly(widget.day)),
       );
     }
 
     Widget taskTile(Task task) {
-        return Dismissible(
-          key: ValueKey(task.id),
-          direction: DismissDirection.horizontal,
-          confirmDismiss: (direction) async {
-            try {
-              if (direction == DismissDirection.startToEnd) {
-                await actions.toggleDone(task);
-                return false;
-              }
-              await actions.remove(task.id);
-              return true;
-            } catch (_) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Не удалось сохранить изменение'),
-                  ),
-                );
-              }
+      return Dismissible(
+        key: ValueKey(task.id),
+        direction: DismissDirection.horizontal,
+        confirmDismiss: (direction) async {
+          try {
+            if (direction == DismissDirection.startToEnd) {
+              await actions.toggleDone(task);
               return false;
             }
-          },
-          secondaryBackground: Container(
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.only(right: 20),
-            decoration: BoxDecoration(
-              color: scheme.error,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(Icons.delete_outline, color: scheme.onError),
+            await actions.remove(task.id);
+            return true;
+          } catch (_) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Не удалось сохранить изменение')),
+              );
+            }
+            return false;
+          }
+        },
+        secondaryBackground: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 20),
+          decoration: BoxDecoration(
+            color: scheme.error,
+            borderRadius: BorderRadius.circular(16),
           ),
-          background: Container(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.only(left: 20),
-            decoration: BoxDecoration(
-              color: scheme.primary,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(
-              task.isDone ? Icons.undo : Icons.check,
-              color: scheme.onPrimary,
-            ),
+          child: Icon(Icons.delete_outline, color: scheme.onError),
+        ),
+        background: Container(
+          alignment: Alignment.centerLeft,
+          padding: const EdgeInsets.only(left: 20),
+          decoration: BoxDecoration(
+            color: scheme.primary,
+            borderRadius: BorderRadius.circular(16),
           ),
-          onDismissed: (_) => _onDismissed(task),
-          child: TaskTile(
-            task: task,
-            onTap: () => context.push('/task/${task.id}'),
-            onToggle: () => actions.toggleDone(task),
+          child: Icon(
+            task.isDone ? Icons.undo : Icons.check,
+            color: scheme.onPrimary,
           ),
-        );
+        ),
+        onDismissed: (_) => _onDismissed(task),
+        child: TaskTile(
+          task: task,
+          onTap: () => context.push('/task/${task.id}'),
+          onToggle: () => actions.toggleDone(task),
+        ),
+      );
     }
 
     if (widget.showTimeline) {
@@ -150,7 +158,11 @@ class _DayTaskListState extends ConsumerState<DayTaskList> {
                   title: Text(time?.format(context) ?? 'Весь день'),
                   trailing: IconButton(
                     tooltip: 'Добавить задачу',
-                    onPressed: () => QuickAddSheet.show(context, date: widget.day, time: time),
+                    onPressed: () => QuickAddSheet.show(
+                      context,
+                      date: widget.day,
+                      time: time,
+                    ),
                     icon: const Icon(Icons.add),
                   ),
                 ),

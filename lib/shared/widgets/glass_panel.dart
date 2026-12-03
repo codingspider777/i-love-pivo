@@ -9,11 +9,13 @@ class GlassPanel extends ConsumerWidget {
     super.key,
     required this.child,
     this.radius = 0,
+    this.glassOpacity,
     this.blur = true,
   });
 
   final Widget child;
   final double radius;
+  final double? glassOpacity;
 
   /// false — «стекло» без размытия (BackdropFilter). Нужно для длинных
   /// списков: размытие в каждом элементе сильно нагружает GPU.
@@ -26,17 +28,18 @@ class GlassPanel extends ConsumerWidget {
       listenable: settings,
       builder: (context, _) {
         final colors = Theme.of(context).colorScheme;
+        final usesGlass = settings.glass || glassOpacity != null;
         final panel = DecoratedBox(
           decoration: BoxDecoration(
-            color: settings.glass
-                ? colors.surfaceContainer.withValues(alpha: .68)
+            color: usesGlass
+                ? colors.surfaceContainer.withValues(alpha: glassOpacity ?? .68)
                 : colors.surfaceContainer,
             borderRadius: BorderRadius.circular(radius),
-            border: settings.glass ? Border.all(color: colors.outlineVariant) : null,
+            border: usesGlass ? Border.all(color: colors.outlineVariant) : null,
           ),
           child: Material(type: MaterialType.transparency, child: child),
         );
-        if (!settings.glass || !blur) return RepaintBoundary(child: panel);
+        if (!usesGlass || !blur) return RepaintBoundary(child: panel);
         return RepaintBoundary(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(radius),
@@ -52,7 +55,11 @@ class GlassPanel extends ConsumerWidget {
 }
 
 class GlassBackground extends StatelessWidget {
-  const GlassBackground({super.key, required this.enabled, required this.child});
+  const GlassBackground({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
 
   final bool enabled;
   final Widget child;
@@ -69,9 +76,15 @@ class GlassBackground extends StatelessWidget {
                 end: Alignment.bottomRight,
                 stops: const [0, .56, 1],
                 colors: [
-                  Color.alphaBlend(colors.primary.withValues(alpha: .19), colors.surface),
+                  Color.alphaBlend(
+                    colors.primary.withValues(alpha: .19),
+                    colors.surface,
+                  ),
                   colors.surface,
-                  Color.alphaBlend(colors.tertiary.withValues(alpha: .22), colors.surface),
+                  Color.alphaBlend(
+                    colors.tertiary.withValues(alpha: .22),
+                    colors.surface,
+                  ),
                 ],
               )
             : null,

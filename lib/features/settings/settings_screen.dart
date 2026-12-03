@@ -1,3 +1,4 @@
+import 'package:salamanca/features/calendar/planner_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/features/settings/category_settings_section.dart';
@@ -14,7 +15,7 @@ class SettingsScreen extends ConsumerWidget {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: const Text('Настройки')),
+        appBar: plannerAppBar(context, 'Настройки'),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -46,8 +47,21 @@ class SettingsScreen extends ConsumerWidget {
               value: settings.glass,
               onChanged: (value) => settings.update(glassStyle: value),
             ),
+            ListTile(
+              title: const Text('Прозрачность меню'),
+              trailing: Text('${(settings.menuTransparency * 100).round()}%'),
+              subtitle: Slider(
+                value: settings.menuTransparency,
+                divisions: 10,
+                onChanged: (value) =>
+                    settings.update(menuGlassTransparency: value),
+              ),
+            ),
             const Divider(),
-            const ListTile(title: Text('Календари'), subtitle: Text('Показывать задачи выбранных календарей')),
+            const ListTile(
+              title: Text('Календари'),
+              subtitle: Text('Показывать задачи выбранных календарей'),
+            ),
             for (final category in ref.watch(categoriesProvider))
               CheckboxListTile(
                 value: !settings.hiddenCalendars.contains(category.id),

@@ -1,3 +1,4 @@
+import 'package:salamanca/features/calendar/planner_app_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,12 +15,14 @@ class TasksScreen extends ConsumerWidget {
     final tasks = [...ref.watch(tasksProvider)]
       ..sort((a, b) => a.dueTime.compareTo(b.dueTime));
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Задачи'),
+      appBar: plannerAppBar(
+        context,
+        'Задачи',
         actions: [
           IconButton(
             tooltip: 'Быстрая задача',
-            onPressed: () => QuickAddSheet.show(context, date: dateOnly(DateTime.now())),
+            onPressed: () =>
+                QuickAddSheet.show(context, date: dateOnly(DateTime.now())),
             icon: const Icon(Icons.bolt_rounded),
           ),
         ],
@@ -43,12 +46,18 @@ class TasksScreen extends ConsumerWidget {
                     if (index == 0 || tasks[index - 1].date != task.date)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(formatLongDate(task.date, Localizations.localeOf(context).toString())),
+                        child: Text(
+                          formatLongDate(
+                            task.date,
+                            Localizations.localeOf(context).toString(),
+                          ),
+                        ),
                       ),
                     TaskTile(
                       task: task,
                       onTap: () => context.push('/task/${task.id}'),
-                      onToggle: () => ref.read(tasksActionsProvider).toggleDone(task),
+                      onToggle: () =>
+                          ref.read(tasksActionsProvider).toggleDone(task),
                     ),
                   ],
                 );

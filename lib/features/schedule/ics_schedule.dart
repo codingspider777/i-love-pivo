@@ -82,6 +82,7 @@ List<Task> _readEvent(Map<String, (String, String)> fields) {
           !exclusions.contains(date))
         Task(
           id: 0,
+          fromSchedule: true,
           title: title,
           description: description,
           date: dateOnly(date),

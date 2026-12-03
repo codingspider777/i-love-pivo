@@ -1,3 +1,4 @@
+import 'package:salamanca/shared/widgets/glass_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/data/models/category.dart';
@@ -33,53 +34,60 @@ class CategorySettingsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _Section('Категории'),
-        Card(
-          child: Column(
-            children: [
-              for (final c in cats)
-                ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: c.color.withValues(alpha: 0.15),
-                    child: Icon(c.icon, color: c.color),
-                  ),
-                  title: Text(c.name),
-                  subtitle: const Text('Название, цвет и иконка'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    showDragHandle: true,
-                    builder: (_) => _CategoryEditor(category: c),
-                  ),
-                ),
-            ],
+        for (final c in cats)
+          _SettingsPill(
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: c.color.withValues(alpha: 0.15),
+                child: Icon(c.icon, color: c.color),
+              ),
+              title: Text(c.name),
+              subtitle: const Text('Название, цвет и иконка'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                showDragHandle: true,
+                builder: (_) => _CategoryEditor(category: c),
+              ),
+            ),
           ),
-        ),
         const SizedBox(height: 24),
         const _Section('Цвета приоритетов'),
-        Card(
-          child: Column(
-            children: [
-              for (final p in TaskPriority.values)
-                ListTile(
-                  leading: Icon(Icons.circle,
-                      color: priorityColor(scheme, p, custom)),
-                  title: Text(p.label),
-                  subtitle: Text(
-                      custom.containsKey(p) ? 'Свой цвет' : 'По умолчанию'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => showModalBottomSheet<void>(
-                    context: context,
-                    showDragHandle: true,
-                    builder: (_) => _PriorityPicker(priority: p),
-                  ),
-                ),
-            ],
+        for (final p in TaskPriority.values)
+          _SettingsPill(
+            child: ListTile(
+              leading: Icon(
+                Icons.circle,
+                color: priorityColor(scheme, p, custom),
+              ),
+              title: Text(p.label),
+              subtitle: Text(
+                custom.containsKey(p) ? 'Свой цвет' : 'По умолчанию',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                builder: (_) => _PriorityPicker(priority: p),
+              ),
+            ),
           ),
-        ),
       ],
     );
   }
+}
+
+class _SettingsPill extends StatelessWidget {
+  const _SettingsPill({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: GlassPanel(radius: 32, child: child),
+  );
 }
 
 class _Section extends StatelessWidget {
@@ -138,8 +146,9 @@ class _CategoryEditor extends ConsumerStatefulWidget {
 }
 
 class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
-  late final TextEditingController _name =
-  TextEditingController(text: widget.category.name);
+  late final TextEditingController _name = TextEditingController(
+    text: widget.category.name,
+  );
   late Color _color = widget.category.color;
   late String _icon = widget.category.iconKey;
 
@@ -152,12 +161,14 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
   Future<void> _save() async {
     final name = _name.text.trim();
     if (name.isEmpty) return;
-    await ref.read(settingsActionsProvider).updateCategory(
-      widget.category.id,
-      name: name,
-      color: _color,
-      iconKey: _icon,
-    );
+    await ref
+        .read(settingsActionsProvider)
+        .updateCategory(
+          widget.category.id,
+          name: name,
+          color: _color,
+          iconKey: _icon,
+        );
     if (mounted) Navigator.pop(context);
   }
 
@@ -167,7 +178,11 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
     final labelStyle = Theme.of(context).textTheme.labelMedium;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        20,
+        0,
+        20,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -181,7 +196,9 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
           Text('Цвет', style: labelStyle),
           const SizedBox(height: 8),
           _ColorPalette(
-              selected: _color, onPick: (c) => setState(() => _color = c)),
+            selected: _color,
+            onPick: (c) => setState(() => _color = c),
+          ),
           const SizedBox(height: 20),
           Text('Иконка', style: labelStyle),
           const SizedBox(height: 8),
@@ -204,9 +221,10 @@ class _CategoryEditorState extends ConsumerState<_CategoryEditor> {
                           ? Border.all(color: _color, width: 2)
                           : null,
                     ),
-                    child: Icon(e.value,
-                        color:
-                        e.key == _icon ? _color : scheme.onSurfaceVariant),
+                    child: Icon(
+                      e.value,
+                      color: e.key == _icon ? _color : scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
             ],
@@ -234,8 +252,10 @@ class _PriorityPicker extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Приоритет: ${priority.label}',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Приоритет: ${priority.label}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 16),
           _ColorPalette(
             selected: priorityColor(scheme, priority, custom),

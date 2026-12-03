@@ -29,22 +29,24 @@ class CalendarNavigation extends StatelessWidget {
   final DateTime date;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: SegmentedButton<CalendarView>(
-          showSelectedIcon: false,
-          style: const ButtonStyle(
-            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 10)),
-            minimumSize: WidgetStatePropertyAll(Size(0, 40)),
-            visualDensity: VisualDensity.compact,
-          ),
-          segments: [
-            for (final option in CalendarView.values)
-              ButtonSegment(value: option, label: Text(option.label)),
-          ],
-          selected: {view},
-          onSelectionChanged: (value) => context.go(value.single.location(date)),
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: SegmentedButton<CalendarView>(
+        expandedInsets: EdgeInsets.zero,
+        showSelectedIcon: false,
+        style: const ButtonStyle(
+          padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
+          minimumSize: WidgetStatePropertyAll(Size(0, 40)),
+          visualDensity: VisualDensity.compact,
         ),
-      );
+        segments: [
+          for (final option in CalendarView.values)
+            ButtonSegment(value: option, label: Text(option.label)),
+        ],
+        selected: {view},
+        onSelectionChanged: (value) => context.go(value.single.location(date)),
+      ),
+    ),
+  );
 }

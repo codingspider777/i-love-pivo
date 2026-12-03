@@ -27,6 +27,7 @@ void main() {
     test('getAllTasks должен возвращать список задач', () async {
       final fakeTasks = [
         TaskRow(
+          fromSchedule: false,
           id: 1,
           categoryId: 1,
           title: 'Тестовая задача',
