@@ -23,18 +23,45 @@ const Rect kMapContent = Rect.fromLTWH(0, 0, kMapSize, kMapSize);
 const double kTopInset = 52;
 
 // ---------------------------------------------------------------------------
-// Разбор SVG
+// Разбор SVG (один раз для всех провайдеров)
 // ---------------------------------------------------------------------------
 
-final buildingShapesProvider = FutureProvider<Map<String, Path>>((ref) async {
+/// SVG читается и парсится ОДИН раз: контуры всех элементов с id и здания с
+/// высотой (data-h). Раньше парсинг выполнялся дважды.
+final _mapGeometryProvider =
+    FutureProvider<(Map<String, Path>, List<BuildingShape>)>((ref) async {
   try {
     final raw =
         await rootBundle.loadString('assets/images/main_map_light.svg');
-    return _parseShapes(raw);
+    final doc = XmlDocument.parse(raw);
+    final m = _viewMatrix(doc.rootElement);
+
+    final shapes = <String, Path>{};
+    final buildings = <BuildingShape>[];
+    for (final e in doc.descendants.whereType<XmlElement>()) {
+      final id = e.getAttribute('id');
+      if (id == null) continue;
+      final p = _elementPath(e);
+      if (p == null) continue;
+      final path = p.transform(m.storage);
+      shapes[id] = path;
+
+      final h = double.tryParse(e.getAttribute('data-h') ?? '');
+      if (h != null && (id.startsWith('building_') || id.startsWith('link_'))) {
+        buildings.add(BuildingShape(id, path, h));
+      }
+    }
+    return (shapes, buildings);
   } catch (_) {
-    return const {};
+    return (const <String, Path>{}, const <BuildingShape>[]);
   }
 });
+
+final buildingShapesProvider = FutureProvider<Map<String, Path>>(
+    (ref) async => (await ref.watch(_mapGeometryProvider.future)).$1);
+
+final svgBuildingsProvider = FutureProvider<List<BuildingShape>>(
+    (ref) async => (await ref.watch(_mapGeometryProvider.future)).$2);
 
 /// Матрица «координаты SVG -> координаты карты 1500×1500».
 Matrix4 _viewMatrix(XmlElement svg) {
@@ -56,20 +83,6 @@ Matrix4 _viewMatrix(XmlElement svg) {
           (kMapSize - vw * k) / 2, (kMapSize - vh * k) / 2, 0)
       .multiplied(Matrix4.diagonal3Values(k, k, 1.0))
       .multiplied(Matrix4.translationValues(-vx, -vy, 0));
-}
-
-Map<String, Path> _parseShapes(String raw) {
-  final doc = XmlDocument.parse(raw);
-  final m = _viewMatrix(doc.rootElement);
-
-  final result = <String, Path>{};
-  for (final e in doc.descendants.whereType<XmlElement>()) {
-    final id = e.getAttribute('id');
-    if (id == null) continue;
-    final path = _elementPath(e);
-    if (path != null) result[id] = path.transform(m.storage);
-  }
-  return result;
 }
 
 Path? _elementPath(XmlElement e) {
@@ -135,31 +148,6 @@ class BuildingShape {
   Offset get lift => Offset(-0.35 * height, -height);
 }
 
-final svgBuildingsProvider = FutureProvider<List<BuildingShape>>((ref) async {
-  try {
-    final raw =
-        await rootBundle.loadString('assets/images/main_map_light.svg');
-    return _parseBuildingShapes(raw);
-  } catch (_) {
-    return const [];
-  }
-});
-
-List<BuildingShape> _parseBuildingShapes(String raw) {
-  final doc = XmlDocument.parse(raw);
-  final m = _viewMatrix(doc.rootElement);
-  final result = <BuildingShape>[];
-  for (final e in doc.descendants.whereType<XmlElement>()) {
-    final id = e.getAttribute('id') ?? '';
-    final h = double.tryParse(e.getAttribute('data-h') ?? '');
-    if (h == null) continue;
-    if (!id.startsWith('building_') && !id.startsWith('link_')) continue;
-    final p = _elementPath(e);
-    if (p != null) result.add(BuildingShape(id, p.transform(m.storage), h));
-  }
-  return result;
-}
-
 /// Основание + крыша + «заметённый» объём (для касаний и подсветки стен).
 class _Lifted {
   _Lifted(this.base, this.lift)
@@ -171,7 +159,10 @@ class _Lifted {
   final Path roof;
   final Path hit;
 
-  Offset get anchor => roof.getBounds().center;
+  // Считаются один раз (раньше getBounds() вызывался на каждый кадр
+  // для каждого здания — главная причина лагов карты).
+  late final Rect roofBounds = roof.getBounds();
+  late final Offset anchor = roofBounds.center;
 }
 
 Path _sweep(Path base, Offset lift) {
@@ -339,7 +330,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
   }
 
   void _focusBuilding(MapBuilding b, {bool animate = true}) {
-    final rect = _matched[b.id]?.roof.getBounds() ?? b.rect;
+    final rect = _matched[b.id]?.roofBounds ?? b.rect;
     final visibleHeight = _viewport.height - kTopInset;
 
     final maxW = _viewport.width * 0.6;
@@ -529,7 +520,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     _shapes = ref.watch(buildingShapesProvider).value ?? const {};
     final svgBuildings = ref.watch(svgBuildingsProvider).value ?? const [];
-    
+
     final taskCounts = ref.watch(buildingTaskCountsProvider);
     final selected = _selectedId == null ? null : ref.watch(buildingByIdProvider(_selectedId!));
 
@@ -633,17 +624,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                   height: kMapSize,
                                   child: Stack(
                                     children: [
-                                      ColoredBox(
-                                        color: isDarkMode
-                                            ? const Color(0xFF0B132B)
-                                            : const Color(0xFFF8FAFC),
-                                        child: SvgPicture.asset(
-                                          isDarkMode
-                                              ? 'assets/images/main_map_dark.svg'
-                                              : 'assets/images/main_map_light.svg',
-                                          width: kMapSize,
-                                          height: kMapSize,
-                                          fit: BoxFit.contain,
+                                      // Тяжёлый SVG выделен в отдельный слой:
+                                      // не перерисовывается при движении карты
+                                      // и подсветке здания.
+                                      RepaintBoundary(
+                                        child: ColoredBox(
+                                          color: isDarkMode
+                                              ? const Color(0xFF0B132B)
+                                              : const Color(0xFFF8FAFC),
+                                          child: SvgPicture.asset(
+                                            isDarkMode
+                                                ? 'assets/images/main_map_dark.svg'
+                                                : 'assets/images/main_map_light.svg',
+                                            width: kMapSize,
+                                            height: kMapSize,
+                                            fit: BoxFit.contain,
+                                          ),
                                         ),
                                       ),
                                       for (final b in buildings)
