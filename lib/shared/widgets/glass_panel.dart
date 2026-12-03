@@ -5,10 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:salamanca/features/settings/settings.dart';
 
 class GlassPanel extends ConsumerWidget {
-  const GlassPanel({super.key, required this.child, this.radius = 0});
+  const GlassPanel({
+    super.key,
+    required this.child,
+    this.radius = 0,
+    this.glassOpacity,
+  });
 
   final Widget child;
   final double radius;
+  final double? glassOpacity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -17,17 +23,18 @@ class GlassPanel extends ConsumerWidget {
       listenable: settings,
       builder: (context, _) {
         final colors = Theme.of(context).colorScheme;
+        final usesGlass = settings.glass || glassOpacity != null;
         final panel = DecoratedBox(
           decoration: BoxDecoration(
-            color: settings.glass
-                ? colors.surfaceContainer.withValues(alpha: .68)
+            color: usesGlass
+                ? colors.surfaceContainer.withValues(alpha: glassOpacity ?? .68)
                 : colors.surfaceContainer,
             borderRadius: BorderRadius.circular(radius),
-            border: settings.glass ? Border.all(color: colors.outlineVariant) : null,
+            border: usesGlass ? Border.all(color: colors.outlineVariant) : null,
           ),
           child: Material(type: MaterialType.transparency, child: child),
         );
-        if (!settings.glass) return panel;
+        if (!usesGlass) return panel;
         return ClipRRect(
           borderRadius: BorderRadius.circular(radius),
           child: BackdropFilter(
@@ -41,7 +48,11 @@ class GlassPanel extends ConsumerWidget {
 }
 
 class GlassBackground extends StatelessWidget {
-  const GlassBackground({super.key, required this.enabled, required this.child});
+  const GlassBackground({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
 
   final bool enabled;
   final Widget child;
@@ -58,9 +69,15 @@ class GlassBackground extends StatelessWidget {
                 end: Alignment.bottomRight,
                 stops: const [0, .56, 1],
                 colors: [
-                  Color.alphaBlend(colors.primary.withValues(alpha: .19), colors.surface),
+                  Color.alphaBlend(
+                    colors.primary.withValues(alpha: .19),
+                    colors.surface,
+                  ),
                   colors.surface,
-                  Color.alphaBlend(colors.tertiary.withValues(alpha: .22), colors.surface),
+                  Color.alphaBlend(
+                    colors.tertiary.withValues(alpha: .22),
+                    colors.surface,
+                  ),
                 ],
               )
             : null,

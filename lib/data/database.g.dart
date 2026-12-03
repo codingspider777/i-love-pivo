@@ -121,6 +121,21 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
+  static const VerificationMeta _fromScheduleMeta = const VerificationMeta(
+    'fromSchedule',
+  );
+  @override
+  late final GeneratedColumn<bool> fromSchedule = GeneratedColumn<bool>(
+    'from_schedule',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("from_schedule" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -132,6 +147,7 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
     priority,
     hasTime,
     categoryId,
+    fromSchedule,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -206,6 +222,15 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
       );
     }
+    if (data.containsKey('from_schedule')) {
+      context.handle(
+        _fromScheduleMeta,
+        fromSchedule.isAcceptableOrUnknown(
+          data['from_schedule']!,
+          _fromScheduleMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -251,6 +276,10 @@ class $TasksTable extends Tasks with TableInfo<$TasksTable, TaskRow> {
         DriftSqlType.int,
         data['${effectivePrefix}category_id'],
       )!,
+      fromSchedule: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}from_schedule'],
+      )!,
     );
   }
 
@@ -270,6 +299,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
   final int priority;
   final bool hasTime;
   final int categoryId;
+  final bool fromSchedule;
   const TaskRow({
     required this.id,
     required this.title,
@@ -280,6 +310,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     required this.priority,
     required this.hasTime,
     required this.categoryId,
+    required this.fromSchedule,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -297,6 +328,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     map['priority'] = Variable<int>(priority);
     map['has_time'] = Variable<bool>(hasTime);
     map['category_id'] = Variable<int>(categoryId);
+    map['from_schedule'] = Variable<bool>(fromSchedule);
     return map;
   }
 
@@ -315,6 +347,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       priority: Value(priority),
       hasTime: Value(hasTime),
       categoryId: Value(categoryId),
+      fromSchedule: Value(fromSchedule),
     );
   }
 
@@ -333,6 +366,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       priority: serializer.fromJson<int>(json['priority']),
       hasTime: serializer.fromJson<bool>(json['hasTime']),
       categoryId: serializer.fromJson<int>(json['categoryId']),
+      fromSchedule: serializer.fromJson<bool>(json['fromSchedule']),
     );
   }
   @override
@@ -348,6 +382,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       'priority': serializer.toJson<int>(priority),
       'hasTime': serializer.toJson<bool>(hasTime),
       'categoryId': serializer.toJson<int>(categoryId),
+      'fromSchedule': serializer.toJson<bool>(fromSchedule),
     };
   }
 
@@ -361,6 +396,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     int? priority,
     bool? hasTime,
     int? categoryId,
+    bool? fromSchedule,
   }) => TaskRow(
     id: id ?? this.id,
     title: title ?? this.title,
@@ -371,6 +407,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     priority: priority ?? this.priority,
     hasTime: hasTime ?? this.hasTime,
     categoryId: categoryId ?? this.categoryId,
+    fromSchedule: fromSchedule ?? this.fromSchedule,
   );
   TaskRow copyWithCompanion(TasksCompanion data) {
     return TaskRow(
@@ -391,6 +428,9 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
       categoryId: data.categoryId.present
           ? data.categoryId.value
           : this.categoryId,
+      fromSchedule: data.fromSchedule.present
+          ? data.fromSchedule.value
+          : this.fromSchedule,
     );
   }
 
@@ -405,7 +445,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           ..write('buildingId: $buildingId, ')
           ..write('priority: $priority, ')
           ..write('hasTime: $hasTime, ')
-          ..write('categoryId: $categoryId')
+          ..write('categoryId: $categoryId, ')
+          ..write('fromSchedule: $fromSchedule')
           ..write(')'))
         .toString();
   }
@@ -421,6 +462,7 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
     priority,
     hasTime,
     categoryId,
+    fromSchedule,
   );
   @override
   bool operator ==(Object other) =>
@@ -434,7 +476,8 @@ class TaskRow extends DataClass implements Insertable<TaskRow> {
           other.buildingId == this.buildingId &&
           other.priority == this.priority &&
           other.hasTime == this.hasTime &&
-          other.categoryId == this.categoryId);
+          other.categoryId == this.categoryId &&
+          other.fromSchedule == this.fromSchedule);
 }
 
 class TasksCompanion extends UpdateCompanion<TaskRow> {
@@ -447,6 +490,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
   final Value<int> priority;
   final Value<bool> hasTime;
   final Value<int> categoryId;
+  final Value<bool> fromSchedule;
   const TasksCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
@@ -457,6 +501,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.priority = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.categoryId = const Value.absent(),
+    this.fromSchedule = const Value.absent(),
   });
   TasksCompanion.insert({
     this.id = const Value.absent(),
@@ -468,6 +513,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     this.priority = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.categoryId = const Value.absent(),
+    this.fromSchedule = const Value.absent(),
   }) : title = Value(title),
        dueTime = Value(dueTime);
   static Insertable<TaskRow> custom({
@@ -480,6 +526,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Expression<int>? priority,
     Expression<bool>? hasTime,
     Expression<int>? categoryId,
+    Expression<bool>? fromSchedule,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -491,6 +538,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       if (priority != null) 'priority': priority,
       if (hasTime != null) 'has_time': hasTime,
       if (categoryId != null) 'category_id': categoryId,
+      if (fromSchedule != null) 'from_schedule': fromSchedule,
     });
   }
 
@@ -504,6 +552,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     Value<int>? priority,
     Value<bool>? hasTime,
     Value<int>? categoryId,
+    Value<bool>? fromSchedule,
   }) {
     return TasksCompanion(
       id: id ?? this.id,
@@ -515,6 +564,7 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
       priority: priority ?? this.priority,
       hasTime: hasTime ?? this.hasTime,
       categoryId: categoryId ?? this.categoryId,
+      fromSchedule: fromSchedule ?? this.fromSchedule,
     );
   }
 
@@ -548,6 +598,9 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
     if (categoryId.present) {
       map['category_id'] = Variable<int>(categoryId.value);
     }
+    if (fromSchedule.present) {
+      map['from_schedule'] = Variable<bool>(fromSchedule.value);
+    }
     return map;
   }
 
@@ -562,7 +615,8 @@ class TasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('buildingId: $buildingId, ')
           ..write('priority: $priority, ')
           ..write('hasTime: $hasTime, ')
-          ..write('categoryId: $categoryId')
+          ..write('categoryId: $categoryId, ')
+          ..write('fromSchedule: $fromSchedule')
           ..write(')'))
         .toString();
   }
@@ -1744,6 +1798,7 @@ typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
   Value<int> priority,
   Value<bool> hasTime,
   Value<int> categoryId,
+  Value<bool> fromSchedule,
 });
 typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> id,
@@ -1755,6 +1810,7 @@ typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
   Value<int> priority,
   Value<bool> hasTime,
   Value<int> categoryId,
+  Value<bool> fromSchedule,
 });
 
 class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
@@ -1807,6 +1863,11 @@ class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
 
   ColumnFilters<int> get categoryId => $composableBuilder(
     column: $table.categoryId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get fromSchedule => $composableBuilder(
+    column: $table.fromSchedule,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -1864,6 +1925,11 @@ class $$TasksTableOrderingComposer
     column: $table.categoryId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get fromSchedule => $composableBuilder(
+    column: $table.fromSchedule,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TasksTableAnnotationComposer
@@ -1909,6 +1975,11 @@ class $$TasksTableAnnotationComposer
     column: $table.categoryId,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get fromSchedule => $composableBuilder(
+    column: $table.fromSchedule,
+    builder: (column) => column,
+  );
 }
 
 class $$TasksTableTableManager
@@ -1948,6 +2019,7 @@ class $$TasksTableTableManager
                 Value<int> priority = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
                 Value<int> categoryId = const Value.absent(),
+                Value<bool> fromSchedule = const Value.absent(),
               }) => TasksCompanion(
                 id: id,
                 title: title,
@@ -1958,6 +2030,7 @@ class $$TasksTableTableManager
                 priority: priority,
                 hasTime: hasTime,
                 categoryId: categoryId,
+                fromSchedule: fromSchedule,
               ),
           createCompanionCallback:
               ({
@@ -1970,6 +2043,7 @@ class $$TasksTableTableManager
                 Value<int> priority = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
                 Value<int> categoryId = const Value.absent(),
+                Value<bool> fromSchedule = const Value.absent(),
               }) => TasksCompanion.insert(
                 id: id,
                 title: title,
@@ -1980,6 +2054,7 @@ class $$TasksTableTableManager
                 priority: priority,
                 hasTime: hasTime,
                 categoryId: categoryId,
+                fromSchedule: fromSchedule,
               ),
           withReferenceMapper: (p0) => p0
               .map(

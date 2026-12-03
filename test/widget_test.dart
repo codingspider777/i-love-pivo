@@ -44,7 +44,7 @@ void main() {
     await pumpApp(tester);
 
     expect(find.byType(MyApp), findsOneWidget);
-    expect(find.text('Календарь'), findsOneWidget);
+    expect(find.byTooltip('Сегодня'), findsOneWidget);
 
     await disposeTree(tester);
   });

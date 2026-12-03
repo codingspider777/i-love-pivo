@@ -18,7 +18,7 @@ void main() {
     expect(shapes, isNotEmpty);
     expect(buildings.map((b) => b.id).toSet().length, buildings.length);
   });
-  testWidgets('Map renders offline and can reset its viewport', (tester) async {
+  testWidgets('Map renders offline without a floating reset button', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     await tester.runAsync(() async {
@@ -28,10 +28,9 @@ void main() {
     await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const MaterialApp(home: MapScreen())));
     await tester.pumpAndSettle();
     expect(find.text('Карта кампуса'), findsOneWidget);
-    expect(find.byTooltip('Показать всю карту'), findsOneWidget);
+    expect(find.byTooltip('Показать всю карту'), findsNothing);
+    expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
     await tester.drag(find.byType(MapScreen), const Offset(40,20));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Показать всю карту'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

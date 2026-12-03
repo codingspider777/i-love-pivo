@@ -1,3 +1,5 @@
+import 'package:salamanca/features/calendar/planner_app_bar.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -28,8 +30,7 @@ const double kTopInset = 52;
 
 final buildingShapesProvider = FutureProvider<Map<String, Path>>((ref) async {
   try {
-    final raw =
-        await rootBundle.loadString('assets/images/main_map_light.svg');
+    final raw = await rootBundle.loadString('assets/images/main_map_light.svg');
     return _parseShapes(raw);
   } catch (_) {
     return const {};
@@ -53,7 +54,10 @@ Matrix4 _viewMatrix(XmlElement svg) {
   final k = math.min(kMapSize / vw, kMapSize / vh);
 
   return Matrix4.translationValues(
-          (kMapSize - vw * k) / 2, (kMapSize - vh * k) / 2, 0)
+        (kMapSize - vw * k) / 2,
+        (kMapSize - vh * k) / 2,
+        0,
+      )
       .multiplied(Matrix4.diagonal3Values(k, k, 1.0))
       .multiplied(Matrix4.translationValues(-vx, -vy, 0));
 }
@@ -107,11 +111,10 @@ Path? _shapePath(XmlElement e) {
           .whereType<double>()
           .toList();
       if (nums.length < 6) return null;
-      return Path()
-        ..addPolygon([
-          for (var i = 0; i + 1 < nums.length; i += 2)
-            Offset(nums[i], nums[i + 1]),
-        ], true);
+      return Path()..addPolygon([
+        for (var i = 0; i + 1 < nums.length; i += 2)
+          Offset(nums[i], nums[i + 1]),
+      ], true);
     case 'rect':
       return Path()
         ..addRect(Rect.fromLTWH(n('x'), n('y'), n('width'), n('height')));
@@ -137,8 +140,7 @@ class BuildingShape {
 
 final svgBuildingsProvider = FutureProvider<List<BuildingShape>>((ref) async {
   try {
-    final raw =
-        await rootBundle.loadString('assets/images/main_map_light.svg');
+    final raw = await rootBundle.loadString('assets/images/main_map_light.svg');
     return _parseBuildingShapes(raw);
   } catch (_) {
     return const [];
@@ -163,8 +165,8 @@ List<BuildingShape> _parseBuildingShapes(String raw) {
 /// Основание + крыша + «заметённый» объём (для касаний и подсветки стен).
 class _Lifted {
   _Lifted(this.base, this.lift)
-      : roof = base.shift(lift),
-        hit = _sweep(base, lift);
+    : roof = base.shift(lift),
+      hit = _sweep(base, lift);
 
   final Path base;
   final Offset lift;
@@ -178,21 +180,27 @@ Path _sweep(Path base, Offset lift) {
   var result = base;
   for (var i = 1; i <= 4; i++) {
     result = Path.combine(
-        PathOperation.union, result, base.shift(lift * (i / 4)));
+      PathOperation.union,
+      result,
+      base.shift(lift * (i / 4)),
+    );
   }
   return result;
 }
 
 /// Сопоставляет здание из JSON со зданием в SVG по положению и размеру.
 Map<String, _Lifted> _matchBuildings(
-    List<MapBuilding> all, List<BuildingShape> svg) {
+  List<MapBuilding> all,
+  List<BuildingShape> svg,
+) {
   final result = <String, _Lifted>{};
   for (final b in all) {
     BuildingShape? best;
     var bestScore = double.infinity;
     for (final s in svg) {
       final r = s.base.getBounds();
-      final score = (r.center - b.center).distance +
+      final score =
+          (r.center - b.center).distance +
           (r.width - b.width).abs() +
           (r.height - b.height).abs();
       if (score < bestScore) {
@@ -200,7 +208,9 @@ Map<String, _Lifted> _matchBuildings(
         best = s;
       }
     }
-    if (best == null || bestScore > 150) continue; // не нашли — старое поведение
+    if (best == null || bestScore > 150) {
+      continue; // не нашли — старое поведение
+    }
     final poly = b.polygon;
     final base = (poly != null && poly.isNotEmpty)
         ? (Path()..addPolygon(poly, true))
@@ -295,14 +305,22 @@ class _MapScreenState extends ConsumerState<MapScreen>
           .toDouble();
     }
 
-    return Matrix4.translationValues(dx, dy, 0)
-        .multiplied(Matrix4.diagonal3Values(s, s, 1.0));
+    return Matrix4.translationValues(
+      dx,
+      dy,
+      0,
+    ).multiplied(Matrix4.diagonal3Values(s, s, 1.0));
   }
 
   Matrix4 _anchored(double scale, Offset scene, Offset screen) {
     final t = screen - scene * scale;
-    return _clampMatrix(Matrix4.translationValues(t.dx, t.dy, 0)
-        .multiplied(Matrix4.diagonal3Values(scale, scale, 1.0)));
+    return _clampMatrix(
+      Matrix4.translationValues(
+        t.dx,
+        t.dy,
+        0,
+      ).multiplied(Matrix4.diagonal3Values(scale, scale, 1.0)),
+    );
   }
 
   Matrix4 _fitMatrix() =>
@@ -312,11 +330,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final double visibleHeight = _viewport.height - kTopInset;
     final double targetY = kTopInset + visibleHeight * 0.25;
 
-    return _anchored(
-      scale,
-      point,
-      Offset(_viewport.width / 2, targetY),
-    );
+    return _anchored(scale, point, Offset(_viewport.width / 2, targetY));
   }
 
   void _animateTo(
@@ -392,8 +406,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
     if ((s - limited).abs() > 0.001) {
       final scene = _controller.toScene(_lastFocal);
-      _animateTo(_anchored(limited, scene, _lastFocal),
-          duration: const Duration(milliseconds: 260));
+      _animateTo(
+        _anchored(limited, scene, _lastFocal),
+        duration: const Duration(milliseconds: 260),
+      );
       return;
     }
 
@@ -402,13 +418,18 @@ class _MapScreenState extends ConsumerState<MapScreen>
       final t = _controller.value.getTranslation();
 
       final target = _clampMatrix(
-        Matrix4.translationValues(t.x + v.dx * 0.25, t.y + v.dy * 0.25, 0)
-            .multiplied(Matrix4.diagonal3Values(s, s, 1.0)),
+        Matrix4.translationValues(
+          t.x + v.dx * 0.25,
+          t.y + v.dy * 0.25,
+          0,
+        ).multiplied(Matrix4.diagonal3Values(s, s, 1.0)),
       );
 
-      _animateTo(target,
-          duration: const Duration(milliseconds: 550),
-          curve: Curves.decelerate);
+      _animateTo(
+        target,
+        duration: const Duration(milliseconds: 550),
+        curve: Curves.decelerate,
+      );
     }
   }
 
@@ -472,8 +493,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
     var bestDist = 24.0;
 
     for (final b in buildings) {
-      final markerScreenPos =
-          MatrixUtils.transformPoint(_controller.value, _anchor(b));
+      final markerScreenPos = MatrixUtils.transformPoint(
+        _controller.value,
+        _anchor(b),
+      );
       final dist = (markerScreenPos - viewportPoint).distance;
       if (dist < bestDist) {
         bestDist = dist;
@@ -529,23 +552,26 @@ class _MapScreenState extends ConsumerState<MapScreen>
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     _shapes = ref.watch(buildingShapesProvider).value ?? const {};
     final svgBuildings = ref.watch(svgBuildingsProvider).value ?? const [];
-    
+
     final taskCounts = ref.watch(buildingTaskCountsProvider);
-    final selected = _selectedId == null ? null : ref.watch(buildingByIdProvider(_selectedId!));
+    final selected = _selectedId == null
+        ? null
+        : ref.watch(buildingByIdProvider(_selectedId!));
+
+    final searchActions = [
+      IconButton(
+        tooltip: 'Поиск',
+        icon: const Icon(Icons.search),
+        onPressed: buildingsAsync.value == null
+            ? null
+            : () => _search(buildingsAsync.value!),
+      ),
+    ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.selectionMode ? 'Выберите место' : 'Карта кампуса'),
-        actions: [
-          IconButton(
-            tooltip: 'Поиск',
-            icon: const Icon(Icons.search),
-            onPressed: buildingsAsync.value == null
-                ? null
-                : () => _search(buildingsAsync.value!),
-          ),
-        ],
-      ),
+      appBar: widget.selectionMode
+          ? AppBar(title: const Text('Выберите место'), actions: searchActions)
+          : plannerAppBar(context, 'Карта кампуса', actions: searchActions),
       bottomNavigationBar: widget.selectionMode
           ? _SelectBar(
               building: selected,
@@ -566,7 +592,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
 
           final buildings = _filters.isEmpty
               ? all
-              : [for (final b in all) if (_filters.contains(b.category)) b];
+              : [
+                  for (final b in all)
+                    if (_filters.contains(b.category)) b,
+                ];
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -651,8 +680,7 @@ class _MapScreenState extends ConsumerState<MapScreen>
                                           Positioned.fill(
                                             child: IgnorePointer(
                                               child: CustomPaint(
-                                                painter:
-                                                    _ShapeHighlightPainter(
+                                                painter: _ShapeHighlightPainter(
                                                   path: _highlightShape(b),
                                                   sweep: _matched[b.id]?.hit,
                                                   fill: scheme.secondary
@@ -714,11 +742,6 @@ class _MapScreenState extends ConsumerState<MapScreen>
             },
           );
         },
-      ),
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Показать всю карту',
-        onPressed: () => _animateTo(_fitMatrix()),
-        child: const Icon(Icons.center_focus_strong),
       ),
     );
   }
@@ -812,8 +835,10 @@ class _MapScreenState extends ConsumerState<MapScreen>
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: isDarkMode
                           ? Colors.black.withValues(alpha: 0.65)

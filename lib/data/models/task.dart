@@ -23,6 +23,7 @@ class Task {
     this.isDone = false,
     this.buildingId,
     this.categoryId = 1,
+    this.fromSchedule = false,
   });
 
   /// 0 — ещё не сохранена в БД.
@@ -43,9 +44,15 @@ class Task {
 
   /// Категория (см. таблицу categories).
   final int categoryId;
+  final bool fromSchedule;
 
   DateTime get dueTime => DateTime(
-      date.year, date.month, date.day, time?.hour ?? 0, time?.minute ?? 0);
+    date.year,
+    date.month,
+    date.day,
+    time?.hour ?? 0,
+    time?.minute ?? 0,
+  );
 
   factory Task.fromRow(TaskRow r) {
     final due = r.dueTime;
@@ -59,6 +66,7 @@ class Task {
       isDone: r.isCompleted,
       buildingId: r.buildingId,
       categoryId: r.categoryId,
+      fromSchedule: r.fromSchedule,
     );
   }
 
@@ -71,6 +79,7 @@ class Task {
     priority: Value(priority.index),
     hasTime: Value(time != null),
     categoryId: Value(categoryId),
+    fromSchedule: Value(fromSchedule),
   );
 
   Task copyWith({
@@ -95,6 +104,7 @@ class Task {
       isDone: isDone ?? this.isDone,
       buildingId: clearBuilding ? null : (buildingId ?? this.buildingId),
       categoryId: categoryId ?? this.categoryId,
+      fromSchedule: fromSchedule,
     );
   }
 }

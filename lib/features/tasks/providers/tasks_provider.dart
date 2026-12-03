@@ -21,7 +21,10 @@ final tasksProvider = Provider<List<Task>>(
 
 final calendarTasksProvider = Provider<List<Task>>((ref) {
   final hidden = ref.watch(hiddenCalendarsProvider).value ?? const <int>{};
-  return ref.watch(tasksProvider).where((task) => !hidden.contains(task.categoryId)).toList();
+  return ref
+      .watch(tasksProvider)
+      .where((task) => !task.fromSchedule && !hidden.contains(task.categoryId))
+      .toList();
 });
 
 class TasksActions {

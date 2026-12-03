@@ -34,6 +34,7 @@ class MapBuilding {
     this.category = BuildingCategory.service,
     this.content = const [],
     this.polygon,
+    this.corpusNumber,
   });
 
   final String id;
@@ -47,32 +48,34 @@ class MapBuilding {
   final double height;
   final List<ContentBlock> content;
   final List<Offset>? polygon;
+  final int? corpusNumber;
 
   Rect get rect => Rect.fromLTWH(x, y, width, height);
   Offset get center => rect.center;
 
   factory MapBuilding.fromJson(Map<String, dynamic> json) => MapBuilding(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        description: (json['description'] as String?) ?? '',
-        address: (json['address'] as String?) ?? '',
-        category: BuildingCategory.parse(json['category'] as String?),
-        x: (json['x'] as num).toDouble(),
-        y: (json['y'] as num).toDouble(),
-        width: (json['width'] as num).toDouble(),
-        height: (json['height'] as num).toDouble(),
-        content: (json['content'] as List<dynamic>?)
-                ?.map((e) => ContentBlock.tryParse(e as Map<String, dynamic>))
-                .whereType<ContentBlock>()
-                .toList() ??
-            [],
-        polygon: (json['polygon'] as List<dynamic>?)
-            ?.map((p) => Offset(
-                  (p['x'] as num).toDouble(),
-                  (p['y'] as num).toDouble(),
-                ))
-            .toList(),
-      );
+    id: json['id'] as String,
+    name: json['name'] as String,
+    corpusNumber: json['corpusNumber'] as int?,
+    description: (json['description'] as String?) ?? '',
+    address: (json['address'] as String?) ?? '',
+    category: BuildingCategory.parse(json['category'] as String?),
+    x: (json['x'] as num).toDouble(),
+    y: (json['y'] as num).toDouble(),
+    width: (json['width'] as num).toDouble(),
+    height: (json['height'] as num).toDouble(),
+    content:
+        (json['content'] as List<dynamic>?)
+            ?.map((e) => ContentBlock.tryParse(e as Map<String, dynamic>))
+            .whereType<ContentBlock>()
+            .toList() ??
+        [],
+    polygon: (json['polygon'] as List<dynamic>?)
+        ?.map(
+          (p) => Offset((p['x'] as num).toDouble(), (p['y'] as num).toDouble()),
+        )
+        .toList(),
+  );
 }
 
 final buildingsProvider = FutureProvider<List<MapBuilding>>((ref) async {

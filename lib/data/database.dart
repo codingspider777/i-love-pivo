@@ -18,6 +18,7 @@ class Tasks extends Table {
   BoolColumn get hasTime => boolean().withDefault(const Constant(false))();
   // v3: категория (1 = Учёба, 2 = Личное, 3 = Работа по умолчанию)
   IntColumn get categoryId => integer().withDefault(const Constant(1))();
+  BoolColumn get fromSchedule => boolean().withDefault(const Constant(false))();
 }
 
 class Buildings extends Table {
@@ -66,7 +67,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -84,6 +85,9 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(userPrefs);
         await m.addColumn(tasks, tasks.categoryId);
         await _seedCategories();
+      }
+      if (from < 4) {
+        await m.addColumn(tasks, tasks.fromSchedule);
       }
     },
   );
