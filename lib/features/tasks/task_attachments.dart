@@ -4,7 +4,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:salamanca/core/utils/platform_utils.dart';
 
 Future<Directory> _folder(int taskId) async {
   final support = await getApplicationSupportDirectory();
@@ -45,6 +47,7 @@ class TaskAttachments extends ConsumerStatefulWidget {
 
 class _TaskAttachmentsState extends ConsumerState<TaskAttachments> {
   static const _previewChannel = MethodChannel('daydock/attachments');
+  static const _imageExtensions = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
   bool _busy = false;
 
   void _report(String text) {
@@ -95,12 +98,14 @@ class _TaskAttachmentsState extends ConsumerState<TaskAttachments> {
 
   Future<void> _open(File file) async {
     try {
-      if (Platform.isIOS) {
+      // iPhone: системный предпросмотр QuickLook (нативный код в AppDelegate.swift).
+      if (isIOS) {
         await _previewChannel.invokeMethod<void>('preview', file.path);
         return;
       }
+      // Android и остальные платформы: картинки показываем во встроенном просмотрщике.
       final extension = file.path.split('.').last.toLowerCase();
-      if (['png', 'jpg', 'jpeg', 'gif', 'webp'].contains(extension) && mounted) {
+      if (_imageExtensions.contains(extension) && mounted) {
         await showDialog<void>(
           context: context,
           builder: (_) => Dialog(
@@ -109,7 +114,13 @@ class _TaskAttachmentsState extends ConsumerState<TaskAttachments> {
         );
         return;
       }
-      _report('Предпросмотр этого файла доступен на iPhone');
+      // Остальные файлы открываем во внешнем приложении (PDF, документы и т.д.).
+      final result = await OpenFilex.open(file.path);
+      if (result.type == ResultType.noAppToOpen) {
+        _report('Нет приложения для открытия этого файла');
+      } else if (result.type != ResultType.done) {
+        _report('Не удалось открыть вложение');
+      }
     } catch (_) {
       _report('Не удалось открыть вложение');
     }
