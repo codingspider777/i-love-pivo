@@ -19,6 +19,9 @@ DateTime _addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 const double _timeCol = 40;
 const double _rowMin = 60;
 
+/// Ключ ячейки: (индекс дня 0..6, час или null для «Весь день»).
+typedef _CellKey = (int, int?);
+
 /// Недельный вид: 7 колонок × часовые слоты. Задачи можно перетаскивать
 /// (долгое нажатие) между днями и часами; строка «Весь день» — задачи без времени.
 class WeekScreen extends ConsumerStatefulWidget {
@@ -127,11 +130,11 @@ class _WeekScreenState extends ConsumerState<WeekScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final all = ref.watch(calendarTasksProvider);
+    final byDay = ref.watch(tasksByDayProvider);
     final cats = ref.watch(categoriesProvider);
     final locale = Localizations.localeOf(context).toString();
     final days = [for (var i = 0; i < 7; i++) _addDays(_weekStart, i)];
-    final perDay = [for (final d in days) tasksOnDay(all, d)];
+    final perDay = [for (final d in days) byDay[dateOnly(d)] ?? const <Task>[]];
     final empty = perDay.every((l) => l.isEmpty);
     final today = dateOnly(DateTime.now());
     final fabDate = days.contains(today) ? today : days.first;
@@ -296,7 +299,8 @@ class _WeekGrid extends StatelessWidget {
   final ValueChanged<Offset> onDragUpdate;
   final VoidCallback onDragEnd;
 
-  Widget _row(BuildContext context, int? hour) {
+  Widget _row(
+      BuildContext context, int? hour, Map<_CellKey, List<Task>> buckets) {
     final scheme = Theme.of(context).colorScheme;
     final today = dateOnly(DateTime.now());
     final label = hour == null
@@ -325,10 +329,7 @@ class _WeekGrid extends StatelessWidget {
               child: _Cell(
                 minHeight: hour == null ? 44 : _rowMin,
                 isToday: days[i] == today,
-                tasks: tasks[i]
-                    .where((t) =>
-                        hour == null ? t.time == null : t.time?.hour == hour)
-                    .toList(),
+                tasks: buckets[(i, hour)] ?? const <Task>[],
                 categories: categories,
                 onTap: () => onAdd(days[i], hour),
                 onDrop: (t) => onDrop(t, days[i], hour),
@@ -347,6 +348,14 @@ class _WeekGrid extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final today = dateOnly(DateTime.now());
+
+    // Раскладываем задачи по ячейкам один раз, а не фильтруем в каждой из 168.
+    final buckets = <_CellKey, List<Task>>{};
+    for (var i = 0; i < 7; i++) {
+      for (final t in tasks[i]) {
+        (buckets[(i, t.time?.hour)] ??= []).add(t);
+      }
+    }
 
     final header = Row(
       children: [
@@ -400,13 +409,16 @@ class _WeekGrid extends StatelessWidget {
       children: [
         header,
         const Divider(height: 1),
-        _row(context, null),
+        _row(context, null, buckets),
         Expanded(
+          // Все 24 строки строятся сразу: при перетаскивании с автопрокруткой
+          // ленивый список выгружал бы строку с перетаскиваемой задачей.
           child: SingleChildScrollView(
             key: const PageStorageKey('week_scroll'),
             controller: controller,
             child: Column(children: [
-              for (var h = 0; h < 24; h++) _row(context, h),
+              for (var h = 0; h < 24; h++)
+                RepaintBoundary(child: _row(context, h, buckets)),
             ]),
           ),
         ),
